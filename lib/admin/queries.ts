@@ -1,0 +1,476 @@
+import type { UserRole } from "@prisma/client";
+
+import type { SessionUser } from "@/lib/auth/types";
+import {
+  correctionWhereForSession,
+  eachDateKeyInPeriod,
+  employeeWhereForSession,
+  formatTodayLabel,
+  getClosingPeriod,
+  storeWhereForSession,
+} from "@/lib/admin/context";
+import type {
+  AdminEmployee,
+  AdminStore,
+  AuditLogItem,
+  DailyRecord,
+  DashboardRow,
+  DashboardStats,
+  GasPreviewRow,
+  MonthlyEmployeeSummary,
+  PlSummaryResult,
+  StorePlSummary,
+} from "@/lib/admin/types";
+import type { AttendanceStatus } from "@/lib/attendance/status";
+import {
+  minutesToDecimalHours,
+  minutesToHourDisplay,
+} from "@/lib/time/compute-session";
+import {
+  formatJstDateKey,
+  formatJstDateLabel,
+  formatJstTime,
+} from "@/lib/time/dates";
+import { buildEffectiveWorkSession } from "@/lib/time/sync-session";
+import { prisma } from "@/lib/prisma";
+
+function mapRole(role: UserRole): AdminEmployee["role"] {
+  switch (role) {
+    case "OWNER":
+      return "owner";
+    case "MANAGER":
+      return "manager";
+    default:
+      return "employee";
+  }
+}
+
+export async function getAdminStores(session: SessionUser): Promise<AdminStore[]> {
+  return prisma.store.findMany({
+    where: storeWhereForSession(session),
+    orderBy: { name: "asc" },
+    select: {
+      id: true,
+      name: true,
+      shortName: true,
+      tabletLabel: true,
+    },
+  });
+}
+
+export async function getAdminEmployees(
+  session: SessionUser,
+): Promise<AdminEmployee[]> {
+  const employees = await prisma.employee.findMany({
+    where: employeeWhereForSession(session),
+    include: { homeStore: { select: { name: true } } },
+    orderBy: { name: "asc" },
+  });
+
+  return employees.map((employee) => ({
+    id: employee.id,
+    name: employee.name,
+    fullName: employee.fullName,
+    role: mapRole(employee.role),
+    employmentType:
+      employee.employmentType === "HOURLY" ? "hourly" : "monthly",
+    hourlyRate: employee.hourlyRate,
+    homeStoreId: employee.homeStoreId,
+    homeStoreName: employee.homeStore.name,
+    gasSheetName: employee.gasSheetName,
+  }));
+}
+
+async function getStoreNameMap(): Promise<Map<string, string>> {
+  const stores = await prisma.store.findMany({
+    select: { id: true, name: true },
+  });
+  return new Map(stores.map((store) => [store.id, store.name]));
+}
+
+export async function getDashboardData(session: SessionUser): Promise<{
+  todayLabel: string;
+  stats: DashboardStats;
+  rows: DashboardRow[];
+}> {
+  const todayKey = formatJstDateKey(new Date());
+  const employees = await getAdminEmployees(session);
+  const storeNames = await getStoreNameMap();
+
+  const [pendingCorrectionCount, paidLeaveToday] = await Promise.all([
+    prisma.correction.count({
+      where: { ...correctionWhereForSession(session), status: "PENDING" },
+    }),
+    prisma.paidLeave.findMany({
+      where: { leaveDate: new Date(`${todayKey}T00:00:00.000Z`) },
+      select: { employeeId: true },
+    }),
+  ]);
+
+  const paidLeaveSet = new Set(paidLeaveToday.map((item) => item.employeeId));
+  const rows: DashboardRow[] = [];
+
+  for (const employee of employees.filter((item) => item.role !== "owner")) {
+    if (paidLeaveSet.has(employee.id)) {
+      rows.push({
+        employeeName: employee.fullName,
+        storeName: storeNames.get(employee.homeStoreId) ?? "—",
+        status: "paid_leave",
+        since: "—",
+        segment: "有給",
+      });
+      continue;
+    }
+
+    const computed = await buildEffectiveWorkSession(employee.id, todayKey);
+
+    if (!computed?.startedAt) {
+      rows.push({
+        employeeName: employee.fullName,
+        storeName: storeNames.get(employee.homeStoreId) ?? "—",
+        status: "off",
+        since: "—",
+        segment: "未出勤",
+      });
+      continue;
+    }
+
+    const activeStoreId = computed.activeStoreId ?? employee.homeStoreId;
+    rows.push({
+      employeeName: employee.fullName,
+      storeName: storeNames.get(activeStoreId) ?? "—",
+      status: computed.status as AttendanceStatus,
+      since: formatJstTime(computed.startedAt),
+      segment:
+        computed.status === "off" && computed.endedAt
+          ? `${storeNames.get(activeStoreId)?.replace("店", "") ?? ""} 退勤済`
+          : computed.segmentSummary,
+    });
+  }
+
+  const stats: DashboardStats = {
+    workingCount: rows.filter(
+      (row) => row.status === "working" || row.status === "moving",
+    ).length,
+    breakCount: rows.filter((row) => row.status === "on_break").length,
+    offCount: rows.filter(
+      (row) => row.status === "off" && row.segment === "未出勤",
+    ).length,
+    pendingCorrectionCount,
+  };
+
+  return { todayLabel: formatTodayLabel(), stats, rows };
+}
+
+export async function getDailyRecords(
+  session: SessionUser,
+): Promise<{ records: DailyRecord[]; stores: AdminStore[] }> {
+  const period = await getClosingPeriod();
+  const employees = await getAdminEmployees(session);
+  const stores = await getAdminStores(session);
+  const storeNames = await getStoreNameMap();
+
+  const pendingCorrections = await prisma.correction.findMany({
+    where: {
+      ...correctionWhereForSession(session),
+      status: "PENDING",
+    },
+    select: { employeeId: true, workDate: true },
+  });
+
+  const pendingKeys = new Set(
+    pendingCorrections.map(
+      (item) => `${item.employeeId}:${formatJstDateKey(item.workDate)}`,
+    ),
+  );
+
+  const records: DailyRecord[] = [];
+
+  for (const employee of employees) {
+    for (const dateKey of eachDateKeyInPeriod(
+      period.startDate,
+      period.endDate,
+    )) {
+      const computed = await buildEffectiveWorkSession(employee.id, dateKey);
+      if (!computed?.startedAt) continue;
+
+      records.push({
+        id: `${employee.id}-${dateKey}`,
+        date: dateKey,
+        dateLabel: formatJstDateLabel(dateKey),
+        employeeId: employee.id,
+        employeeName: employee.fullName,
+        storeId: employee.homeStoreId,
+        storeName: storeNames.get(employee.homeStoreId) ?? "—",
+        clockIn: formatJstTime(computed.startedAt),
+        clockOut: computed.endedAt ? formatJstTime(computed.endedAt) : null,
+        breakTime: minutesToHourDisplay(computed.breakMinutesForDisplay),
+        workHours:
+          computed.totalWorkMinutes != null
+            ? minutesToHourDisplay(computed.totalWorkMinutes)
+            : null,
+        regularHours:
+          computed.regularMinutes != null
+            ? minutesToHourDisplay(computed.regularMinutes)
+            : null,
+        overtimeHours:
+          computed.overtimeMinutes && computed.overtimeMinutes > 0
+            ? minutesToHourDisplay(computed.overtimeMinutes)
+            : null,
+        actualDecimal:
+          computed.totalWorkMinutes != null
+            ? minutesToDecimalHours(computed.totalWorkMinutes)
+            : null,
+        status: computed.status as AttendanceStatus,
+        segments: computed.segmentSummary,
+        hasCorrection: pendingKeys.has(`${employee.id}:${dateKey}`),
+      });
+    }
+  }
+
+  records.sort((a, b) => b.date.localeCompare(a.date));
+
+  return { records, stores };
+}
+
+export function toGasPreviewRow(record: DailyRecord): GasPreviewRow {
+  return {
+    dateLabel: record.dateLabel,
+    employeeName: record.employeeName,
+    clockIn: record.clockIn ?? "—",
+    breakTime: record.breakTime ?? "—",
+    clockOut: record.clockOut ?? "—",
+    workHours: record.workHours ?? "—",
+    regularHours: record.regularHours ?? "—",
+    overtimeHours: record.overtimeHours,
+    actualDecimal: record.actualDecimal ?? 0,
+  };
+}
+
+export async function getMonthlySummaries(
+  session: SessionUser,
+): Promise<MonthlyEmployeeSummary[]> {
+  const period = await getClosingPeriod();
+  const employees = await getAdminEmployees(session);
+
+  const summaries: MonthlyEmployeeSummary[] = [];
+
+  for (const employee of employees) {
+    let workingDays = 0;
+    let totalMinutes = 0;
+    let regularMinutes = 0;
+    let overtimeMinutes = 0;
+
+    for (const dateKey of eachDateKeyInPeriod(
+      period.startDate,
+      period.endDate,
+    )) {
+      const computed = await buildEffectiveWorkSession(employee.id, dateKey);
+      if (!computed?.startedAt) continue;
+
+      workingDays += 1;
+      if (computed.totalWorkMinutes != null) {
+        totalMinutes += computed.totalWorkMinutes;
+        regularMinutes += computed.regularMinutes ?? 0;
+        overtimeMinutes += computed.overtimeMinutes ?? 0;
+      }
+    }
+
+    const paidLeaveDays = await prisma.paidLeave.count({
+      where: {
+        employeeId: employee.id,
+        leaveDate: {
+          gte: period.startDate,
+          lte: period.endDate,
+        },
+      },
+    });
+
+    const gasSynced = period.id
+      ? !!(await prisma.monthlySummary.findFirst({
+          where: {
+            employeeId: employee.id,
+            monthlyCloseId: period.id,
+          },
+        }))
+      : false;
+
+    summaries.push({
+      employeeId: employee.id,
+      employeeName: employee.fullName,
+      employmentType: employee.employmentType,
+      workingDays,
+      totalHours: Math.round((totalMinutes / 60) * 10) / 10,
+      regularHours: Math.round((regularMinutes / 60) * 10) / 10,
+      overtimeHours: Math.round((overtimeMinutes / 60) * 10) / 10,
+      paidLeaveDays,
+      hourlyRate: employee.hourlyRate,
+      gasSynced: period.status === "closed" && gasSynced,
+    });
+  }
+
+  return summaries;
+}
+
+export async function getPlSummaries(
+  session: SessionUser,
+): Promise<PlSummaryResult> {
+  const period = await getClosingPeriod();
+  const employeeFilter = employeeWhereForSession(session);
+
+  if (period.status === "closed" && period.id) {
+    const closedRows = await prisma.storeSummary.findMany({
+      where: {
+        monthlyCloseId: period.id,
+        employee: employeeFilter,
+      },
+      include: {
+        employee: { select: { fullName: true } },
+        store: { select: { name: true } },
+      },
+      orderBy: [{ store: { name: "asc" } }, { employee: { fullName: "asc" } }],
+    });
+
+    if (closedRows.length > 0) {
+      return {
+        source: "closed",
+        rows: closedRows.map((row) => ({
+          employeeName: row.employee.fullName,
+          storeName: row.store.name,
+          workHours: Math.round((row.workMinutes / 60) * 10) / 10,
+          moveHours: Math.round((row.moveMinutes / 60) * 10) / 10,
+        })),
+      };
+    }
+  }
+
+  const storeNames = await getStoreNameMap();
+
+  const sessions = await prisma.workSession.findMany({
+    where: {
+      workDate: {
+        gte: period.startDate,
+        lte: period.endDate,
+      },
+      employee: employeeFilter,
+    },
+    include: {
+      employee: { select: { fullName: true } },
+      segments: true,
+    },
+  });
+
+  const totals = new Map<
+    string,
+    {
+      employeeName: string;
+      storeName: string;
+      workMinutes: number;
+      moveMinutes: number;
+    }
+  >();
+
+  for (const session of sessions) {
+    const segments = [...session.segments].sort(
+      (a, b) => a.startedAt.getTime() - b.startedAt.getTime(),
+    );
+    const storeMinutes = new Map<string, { work: number; move: number }>();
+    let lastWorkStoreId: string | null = null;
+
+    for (const segment of segments) {
+      if (!segment.endedAt) continue;
+
+      const minutes = Math.max(
+        0,
+        Math.floor(
+          (segment.endedAt.getTime() - segment.startedAt.getTime()) / 60_000,
+        ),
+      );
+
+      if (segment.type === "WORK" && segment.storeId) {
+        const current = storeMinutes.get(segment.storeId) ?? {
+          work: 0,
+          move: 0,
+        };
+        current.work += minutes;
+        storeMinutes.set(segment.storeId, current);
+        lastWorkStoreId = segment.storeId;
+      }
+
+      if (segment.type === "MOVE" && lastWorkStoreId) {
+        const current = storeMinutes.get(lastWorkStoreId) ?? {
+          work: 0,
+          move: 0,
+        };
+        current.move += minutes;
+        storeMinutes.set(lastWorkStoreId, current);
+      }
+    }
+
+    for (const [storeId, minutes] of storeMinutes) {
+      const key = `${session.employee.fullName}:${storeId}`;
+      const current = totals.get(key) ?? {
+        employeeName: session.employee.fullName,
+        storeName: storeNames.get(storeId) ?? storeId,
+        workMinutes: 0,
+        moveMinutes: 0,
+      };
+      current.workMinutes += minutes.work;
+      current.moveMinutes += minutes.move;
+      totals.set(key, current);
+    }
+  }
+
+  return {
+    source: "live",
+    rows: Array.from(totals.values())
+      .map((item) => ({
+        employeeName: item.employeeName,
+        storeName: item.storeName,
+        workHours: Math.round((item.workMinutes / 60) * 10) / 10,
+        moveHours: Math.round((item.moveMinutes / 60) * 10) / 10,
+      }))
+      .sort((a, b) =>
+        `${a.storeName}-${a.employeeName}`.localeCompare(
+          `${b.storeName}-${b.employeeName}`,
+        ),
+      ),
+  };
+}
+
+export async function getAuditLogs(): Promise<AuditLogItem[]> {
+  const logs = await prisma.auditLog.findMany({
+    orderBy: { createdAt: "desc" },
+    take: 50,
+  });
+
+  return logs.map((log) => ({
+    id: log.id,
+    at: log.createdAt.toLocaleString("ja-JP", {
+      timeZone: "Asia/Tokyo",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    }),
+    actor: log.actorName,
+    action: log.action,
+    target: log.target,
+    detail: log.detail ?? "",
+  }));
+}
+
+export async function getEmployeeDailyPreview(
+  session: SessionUser,
+  employeeId: string,
+): Promise<{ employeeName: string; rows: DailyRecord[] } | null> {
+  const { records } = await getDailyRecords(session);
+  const rows = records.filter((record) => record.employeeId === employeeId);
+  if (rows.length === 0) return null;
+
+  return {
+    employeeName: rows[0].employeeName,
+    rows: rows.slice(0, 8),
+  };
+}

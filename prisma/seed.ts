@@ -1,0 +1,186 @@
+import { PrismaClient, UserRole, EmploymentType } from "@prisma/client";
+import bcrypt from "bcryptjs";
+
+const prisma = new PrismaClient();
+
+const stores = [
+  { id: "sakuradai", name: "桜台店", shortName: "桜台", tabletLabel: "桜台店タブレット #1" },
+  { id: "fujimidai", name: "富士見台店", shortName: "富士見台", tabletLabel: "富士見台店タブレット #1" },
+  { id: "nakamurabashi", name: "中村橋店", shortName: "中村橋", tabletLabel: "中村橋店タブレット #1" },
+] as const;
+
+const employees = [
+  {
+    id: "yajima",
+    name: "矢島",
+    fullName: "矢島 正美",
+    role: UserRole.EMPLOYEE,
+    employmentType: EmploymentType.HOURLY,
+    hourlyRate: 1880,
+    homeStoreId: "sakuradai",
+    gasSheetName: "矢島",
+    pin: "1234",
+  },
+  {
+    id: "shimizu",
+    name: "清水",
+    fullName: "清水 太郎",
+    role: UserRole.MANAGER,
+    employmentType: EmploymentType.MONTHLY,
+    homeStoreId: "sakuradai",
+    pin: "2345",
+  },
+  {
+    id: "miyagishi",
+    name: "宮岸",
+    fullName: "宮岸 花子",
+    role: UserRole.EMPLOYEE,
+    employmentType: EmploymentType.HOURLY,
+    hourlyRate: 1100,
+    homeStoreId: "fujimidai",
+    pin: "3456",
+  },
+  {
+    id: "maruyama",
+    name: "丸山",
+    fullName: "丸山 健",
+    role: UserRole.EMPLOYEE,
+    employmentType: EmploymentType.HOURLY,
+    hourlyRate: 1100,
+    homeStoreId: "nakamurabashi",
+    pin: "4567",
+  },
+  {
+    id: "inaba",
+    name: "稲葉",
+    fullName: "稲葉 美咲",
+    role: UserRole.EMPLOYEE,
+    employmentType: EmploymentType.HOURLY,
+    hourlyRate: 1100,
+    homeStoreId: "fujimidai",
+    pin: "5678",
+  },
+  {
+    id: "iseki",
+    name: "伊関",
+    fullName: "伊関 誠",
+    role: UserRole.OWNER,
+    employmentType: EmploymentType.MONTHLY,
+    homeStoreId: "sakuradai",
+    pin: "0000",
+  },
+] as const;
+
+async function main() {
+  for (const store of stores) {
+    await prisma.store.upsert({
+      where: { id: store.id },
+      create: store,
+      update: {
+        name: store.name,
+        shortName: store.shortName,
+        tabletLabel: store.tabletLabel,
+      },
+    });
+  }
+
+  for (const emp of employees) {
+    const pinHash = await bcrypt.hash(emp.pin, 10);
+    await prisma.employee.upsert({
+      where: { id: emp.id },
+      create: {
+        id: emp.id,
+        name: emp.name,
+        fullName: emp.fullName,
+        pinHash,
+        role: emp.role,
+        employmentType: emp.employmentType,
+        hourlyRate: "hourlyRate" in emp ? emp.hourlyRate : null,
+        homeStoreId: emp.homeStoreId,
+        gasSheetName: "gasSheetName" in emp ? emp.gasSheetName : null,
+      },
+      update: {
+        name: emp.name,
+        fullName: emp.fullName,
+        pinHash,
+        role: emp.role,
+        employmentType: emp.employmentType,
+        hourlyRate: "hourlyRate" in emp ? emp.hourlyRate : null,
+        gasSheetName: "gasSheetName" in emp ? emp.gasSheetName : null,
+      },
+    });
+  }
+
+  const users = [
+    {
+      id: "user-shimizu",
+      email: "shimizu@neutral.local",
+      password: "shimizu1234",
+      role: UserRole.MANAGER,
+      employeeId: "shimizu",
+      storeId: "sakuradai",
+    },
+    {
+      id: "user-iseki",
+      email: "iseki@neutral.local",
+      password: "iseki1234",
+      role: UserRole.OWNER,
+      employeeId: "iseki",
+      storeId: null,
+    },
+  ] as const;
+
+  for (const user of users) {
+    const passwordHash = await bcrypt.hash(user.password, 10);
+    await prisma.user.upsert({
+      where: { email: user.email },
+      create: {
+        id: user.id,
+        email: user.email,
+        passwordHash,
+        role: user.role,
+        employeeId: user.employeeId,
+        storeId: user.storeId,
+      },
+      update: {
+        passwordHash,
+        role: user.role,
+        employeeId: user.employeeId,
+        storeId: user.storeId,
+      },
+    });
+  }
+
+  await prisma.monthlyClose.upsert({
+    where: {
+      startDate_endDate: {
+        startDate: new Date("2026-05-21"),
+        endDate: new Date("2026-06-20"),
+      },
+    },
+    create: {
+      periodLabel: "2026年5-6月",
+      startDate: new Date("2026-05-21"),
+      endDate: new Date("2026-06-20"),
+    },
+    update: {
+      periodLabel: "2026年5-6月",
+    },
+  });
+
+  console.log("Seed complete:", {
+    stores: stores.length,
+    employees: employees.length,
+    users: users.length,
+  });
+  console.log("Admin login (dev):");
+  console.log("  shimizu@neutral.local / shimizu1234  (店長・桜台)");
+  console.log("  iseki@neutral.local / iseki1234      (オーナー)");
+}
+
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exit(1);
+  })
+  .finally(() => prisma.$disconnect());

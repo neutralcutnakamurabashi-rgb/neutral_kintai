@@ -1,0 +1,296 @@
+// Neutral 勤怠管理 — データ正本
+// 確定事項: 休憩は1時間固定 / 有給はv1記録のみ（GAS連携は後日拡張可）
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  EMPLOYEE
+  MANAGER
+  OWNER
+}
+
+enum EmploymentType {
+  HOURLY
+  MONTHLY
+}
+
+enum TimeEntryType {
+  CLOCK_IN
+  CLOCK_OUT
+  BREAK_START
+  BREAK_END
+  STORE_MOVE
+}
+
+enum SegmentType {
+  WORK
+  MOVE
+}
+
+enum CorrectionField {
+  CLOCK_IN
+  CLOCK_OUT
+  BREAK
+}
+
+enum CorrectionReason {
+  FORGOT
+  MISTAKE
+  NO_BREAK
+  MISMATCH
+}
+
+enum CorrectionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum MonthlyCloseStatus {
+  OPEN
+  CLOSED
+}
+
+model Store {
+  id          String   @id @default(cuid())
+  name        String
+  shortName   String   @map("short_name")
+  tabletLabel String?  @map("tablet_label")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  homeEmployees Employee[]     @relation("EmployeeHomeStore")
+  timeEntries   TimeEntry[]
+  workSegments  WorkSegment[]
+  corrections   Correction[]
+  storeSummaries StoreSummary[]
+  managerUsers  User[]          @relation("ManagerStore")
+
+  @@map("stores")
+}
+
+model Employee {
+  id             String         @id @default(cuid())
+  name           String
+  fullName       String         @map("full_name")
+  pinHash        String         @map("pin_hash")
+  role           UserRole       @default(EMPLOYEE)
+  employmentType EmploymentType @default(HOURLY) @map("employment_type")
+  hourlyRate     Int?           @map("hourly_rate")
+  homeStoreId    String         @map("home_store_id")
+  gasSheetName   String?        @map("gas_sheet_name")
+  isActive       Boolean        @default(true) @map("is_active")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  homeStore        Store            @relation("EmployeeHomeStore", fields: [homeStoreId], references: [id])
+  user             User?
+  timeEntries      TimeEntry[]
+  workSessions     WorkSession[]
+  corrections      Correction[]
+  paidLeaves       PaidLeave[]
+  monthlySummaries MonthlySummary[]
+  storeSummaries   StoreSummary[]
+
+  @@map("employees")
+}
+
+/// 管理画面ログイン用（店長・オーナー）。従業員と1:1で紐づけ可能。
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  role         UserRole
+  employeeId   String?  @unique @map("employee_id")
+  storeId      String?  @map("store_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  employee            Employee?      @relation(fields: [employeeId], references: [id])
+  store               Store?         @relation("ManagerStore", fields: [storeId], references: [id])
+  reviewedCorrections Correction[]   @relation("CorrectionReviewer")
+  closedMonths        MonthlyClose[] @relation("MonthlyCloseCloser")
+  auditLogs           AuditLog[]
+
+  @@map("users")
+}
+
+/// 生の打刻イベント（監査用の正本）
+model TimeEntry {
+  id         String        @id @default(cuid())
+  employeeId String        @map("employee_id")
+  storeId    String        @map("store_id")
+  type       TimeEntryType
+  recordedAt DateTime      @map("recorded_at")
+  deviceLabel String?      @map("device_label")
+  createdAt  DateTime      @default(now()) @map("created_at")
+
+  employee Employee @relation(fields: [employeeId], references: [id])
+  store    Store    @relation(fields: [storeId], references: [id])
+
+  @@index([employeeId, recordedAt])
+  @@index([storeId, recordedAt])
+  @@map("time_entries")
+}
+
+/// 1従業員・1日の勤務セッション
+model WorkSession {
+  id         String    @id @default(cuid())
+  employeeId String    @map("employee_id")
+  workDate   DateTime  @db.Date @map("work_date")
+  startedAt  DateTime? @map("started_at")
+  endedAt    DateTime? @map("ended_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  employee    Employee      @relation(fields: [employeeId], references: [id])
+  segments    WorkSegment[]
+  breakRecords BreakRecord[]
+  corrections Correction[]
+
+  @@unique([employeeId, workDate])
+  @@map("work_sessions")
+}
+
+/// セッション内の店舗勤務 / 移動セグメント
+model WorkSegment {
+  id        String      @id @default(cuid())
+  sessionId String      @map("session_id")
+  storeId   String?     @map("store_id")
+  type      SegmentType
+  startedAt DateTime    @map("started_at")
+  endedAt   DateTime?   @map("ended_at")
+
+  session WorkSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  store   Store?      @relation(fields: [storeId], references: [id])
+
+  @@index([sessionId])
+  @@map("work_segments")
+}
+
+model BreakRecord {
+  id              String   @id @default(cuid())
+  sessionId       String   @map("session_id")
+  startedAt       DateTime? @map("started_at")
+  endedAt         DateTime? @map("ended_at")
+  durationMinutes Int      @map("duration_minutes")
+  isAutoDeducted  Boolean  @default(false) @map("is_auto_deducted")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  session WorkSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@map("break_records")
+}
+
+model Correction {
+  id             String           @id @default(cuid())
+  employeeId     String           @map("employee_id")
+  sessionId      String?          @map("session_id")
+  storeId        String           @map("store_id")
+  workDate       DateTime         @db.Date @map("work_date")
+  field          CorrectionField
+  beforeMinutes  Int              @map("before_minutes")
+  afterMinutes   Int              @map("after_minutes")
+  reason         CorrectionReason
+  status         CorrectionStatus @default(PENDING)
+  requestedAt    DateTime         @default(now()) @map("requested_at")
+  reviewedAt     DateTime?        @map("reviewed_at")
+  reviewedById   String?          @map("reviewed_by_id")
+
+  employee   Employee     @relation(fields: [employeeId], references: [id])
+  session    WorkSession? @relation(fields: [sessionId], references: [id])
+  store      Store        @relation(fields: [storeId], references: [id])
+  reviewedBy User?        @relation("CorrectionReviewer", fields: [reviewedById], references: [id])
+
+  @@index([status, requestedAt])
+  @@map("corrections")
+}
+
+/// v1: 取得日の記録のみ。GAS連携フィールドは将来拡張用。
+model PaidLeave {
+  id         String   @id @default(cuid())
+  employeeId String   @map("employee_id")
+  leaveDate  DateTime @db.Date @map("leave_date")
+  note       String?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  employee Employee @relation(fields: [employeeId], references: [id])
+
+  @@unique([employeeId, leaveDate])
+  @@map("paid_leaves")
+}
+
+model MonthlyClose {
+  id           String             @id @default(cuid())
+  periodLabel  String             @map("period_label")
+  startDate    DateTime           @db.Date @map("start_date")
+  endDate      DateTime           @db.Date @map("end_date")
+  status       MonthlyCloseStatus @default(OPEN)
+  closedAt     DateTime?          @map("closed_at")
+  closedById   String?            @map("closed_by_id")
+  gasSyncedAt  DateTime?          @map("gas_synced_at")
+  createdAt    DateTime           @default(now()) @map("created_at")
+
+  closedBy         User?             @relation("MonthlyCloseCloser", fields: [closedById], references: [id])
+  monthlySummaries MonthlySummary[]
+  storeSummaries   StoreSummary[]
+
+  @@unique([startDate, endDate])
+  @@map("monthly_closes")
+}
+
+model MonthlySummary {
+  id              String @id @default(cuid())
+  monthlyCloseId  String @map("monthly_close_id")
+  employeeId      String @map("employee_id")
+  workingDays     Int    @map("working_days")
+  totalMinutes    Int    @map("total_minutes")
+  regularMinutes  Int    @map("regular_minutes")
+  overtimeMinutes Int    @map("overtime_minutes")
+  paidLeaveDays   Int    @default(0) @map("paid_leave_days")
+
+  monthlyClose MonthlyClose @relation(fields: [monthlyCloseId], references: [id], onDelete: Cascade)
+  employee     Employee     @relation(fields: [employeeId], references: [id])
+
+  @@unique([monthlyCloseId, employeeId])
+  @@map("monthly_summaries")
+}
+
+/// PL用人件費配分
+model StoreSummary {
+  id             String @id @default(cuid())
+  monthlyCloseId String @map("monthly_close_id")
+  employeeId     String @map("employee_id")
+  storeId        String @map("store_id")
+  workMinutes    Int    @map("work_minutes")
+  moveMinutes    Int    @map("move_minutes")
+
+  monthlyClose MonthlyClose @relation(fields: [monthlyCloseId], references: [id], onDelete: Cascade)
+  employee     Employee     @relation(fields: [employeeId], references: [id])
+  store        Store        @relation(fields: [storeId], references: [id])
+
+  @@unique([monthlyCloseId, employeeId, storeId])
+  @@map("store_summaries")
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?  @map("user_id")
+  actorName String   @map("actor_name")
+  action    String
+  target    String
+  detail    String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([createdAt])
+  @@map("audit_logs")
+}

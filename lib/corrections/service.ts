@@ -1,0 +1,363 @@
+import type { CorrectionStatus, Prisma } from "@prisma/client";
+
+import { canAccessStore } from "@/lib/auth/access";
+import type { SessionUser } from "@/lib/auth/types";
+import { verifyPin } from "@/lib/auth/password";
+import type { CorrectionField, CorrectionReasonId } from "@/lib/corrections";
+import {
+  correctionFieldLabel,
+  correctionReasonLabel,
+  fromPrismaCorrectionField,
+  fromPrismaCorrectionReason,
+  toPrismaCorrectionField,
+  toPrismaCorrectionReason,
+} from "@/lib/corrections/mappers";
+import type { CorrectionContext, CorrectionListItem } from "@/lib/corrections/types";
+import { minutesToDisplay } from "@/lib/corrections";
+import {
+  applyApprovedCorrections,
+  previewCorrectionImpact,
+} from "@/lib/time/apply-corrections";
+import { formatJstDateKey, parseWorkDate } from "@/lib/time/dates";
+import {
+  getContextMinutesForField,
+  getCorrectionContextFromSession,
+} from "@/lib/time/session-minutes";
+import {
+  buildEffectiveWorkSession,
+  syncWorkSessionForEmployeeDate,
+} from "@/lib/time/sync-session";
+import { prisma } from "@/lib/prisma";
+
+function formatRequestedAt(date: Date): string {
+  return date.toLocaleString("ja-JP", {
+    timeZone: "Asia/Tokyo",
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function formatWorkDateLabel(workDate: Date): string {
+  return workDate.toLocaleDateString("ja-JP", {
+    timeZone: "Asia/Tokyo",
+    month: "numeric",
+    day: "numeric",
+    weekday: "short",
+  });
+}
+
+function toListItem(
+  correction: {
+    id: string;
+    field: "CLOCK_IN" | "CLOCK_OUT" | "BREAK";
+    beforeMinutes: number;
+    afterMinutes: number;
+    reason: "FORGOT" | "MISTAKE" | "NO_BREAK" | "MISMATCH";
+    requestedAt: Date;
+    status: CorrectionStatus;
+    workDate: Date;
+    employee: { fullName: string };
+    store: { name: string };
+  },
+  preview?: { workHoursAfter: string; actualDecimalAfter: number } | null,
+): CorrectionListItem {
+  const field = fromPrismaCorrectionField(correction.field);
+  const reason = fromPrismaCorrectionReason(correction.reason);
+  const isDuration = field === "break";
+
+  return {
+    id: correction.id,
+    employeeName: correction.employee.fullName,
+    storeName: correction.store.name,
+    date: formatWorkDateLabel(correction.workDate),
+    field,
+    fieldLabel: correctionFieldLabel(field),
+    beforeValue: minutesToDisplay(correction.beforeMinutes, isDuration),
+    afterValue: minutesToDisplay(correction.afterMinutes, isDuration),
+    reasonLabel: correctionReasonLabel(reason),
+    requestedAt: formatRequestedAt(correction.requestedAt),
+    status:
+      correction.status === "PENDING"
+        ? "pending"
+        : correction.status === "APPROVED"
+          ? "approved"
+          : "rejected",
+    workHoursAfter: preview?.workHoursAfter,
+    actualDecimalAfter: preview?.actualDecimalAfter,
+  };
+}
+
+async function loadApprovedCorrections(
+  employeeId: string,
+  workDateKey: string,
+) {
+  const workDate = parseWorkDate(workDateKey);
+  return prisma.correction.findMany({
+    where: { employeeId, workDate, status: "APPROVED" },
+    select: { field: true, afterMinutes: true },
+    orderBy: { reviewedAt: "asc" },
+  });
+}
+
+async function verifyKioskEmployee(employeeId: string, pin: string) {
+  const employee = await prisma.employee.findUnique({
+    where: { id: employeeId },
+    select: {
+      id: true,
+      name: true,
+      pinHash: true,
+      isActive: true,
+      role: true,
+    },
+  });
+
+  if (!employee || !employee.isActive || employee.role === "OWNER") {
+    return null;
+  }
+
+  const valid = await verifyPin(pin, employee.pinHash);
+  if (!valid) return null;
+
+  return employee;
+}
+
+export async function getKioskCorrectionContext(input: {
+  employeeId: string;
+  pin: string;
+  storeId: string;
+}): Promise<CorrectionContext | { error: string; status: number }> {
+  const employee = await verifyKioskEmployee(input.employeeId, input.pin);
+  if (!employee) {
+    return { error: "PINが正しくありません", status: 401 };
+  }
+
+  const workDateKey = formatJstDateKey(new Date());
+  const computed = await buildEffectiveWorkSession(
+    input.employeeId,
+    workDateKey,
+  );
+
+  if (!computed?.startedAt) {
+    return { error: "本日の出勤打刻がありません", status: 400 };
+  }
+
+  return getCorrectionContextFromSession(
+    computed,
+    workDateKey,
+    input.storeId,
+  );
+}
+
+export async function submitKioskCorrection(input: {
+  employeeId: string;
+  pin: string;
+  storeId: string;
+  field: CorrectionField;
+  afterMinutes: number;
+  reason: CorrectionReasonId;
+}): Promise<{ ok: true } | { error: string; status: number }> {
+  const employee = await verifyKioskEmployee(input.employeeId, input.pin);
+  if (!employee) {
+    return { error: "PINが正しくありません", status: 401 };
+  }
+
+  const workDateKey = formatJstDateKey(new Date());
+  const workDate = parseWorkDate(workDateKey);
+  const computed = await buildEffectiveWorkSession(
+    input.employeeId,
+    workDateKey,
+  );
+
+  if (!computed?.startedAt) {
+    return { error: "本日の出勤打刻がありません", status: 400 };
+  }
+
+  const context = getCorrectionContextFromSession(
+    computed,
+    workDateKey,
+    input.storeId,
+  );
+  const beforeMinutes = getContextMinutesForField(context, input.field);
+
+  if (beforeMinutes === input.afterMinutes) {
+    return { error: "変更内容がありません", status: 400 };
+  }
+
+  const session = await prisma.workSession.findUnique({
+    where: {
+      employeeId_workDate: {
+        employeeId: input.employeeId,
+        workDate,
+      },
+    },
+    select: { id: true },
+  });
+
+  const existingPending = await prisma.correction.findFirst({
+    where: {
+      employeeId: input.employeeId,
+      workDate,
+      field: toPrismaCorrectionField(input.field),
+      status: "PENDING",
+    },
+    select: { id: true },
+  });
+
+  if (existingPending) {
+    return { error: "同じ項目の申請が承認待ちです", status: 409 };
+  }
+
+  await prisma.correction.create({
+    data: {
+      employeeId: input.employeeId,
+      sessionId: session?.id,
+      storeId: input.storeId,
+      workDate,
+      field: toPrismaCorrectionField(input.field),
+      beforeMinutes,
+      afterMinutes: input.afterMinutes,
+      reason: toPrismaCorrectionReason(input.reason),
+    },
+  });
+
+  return { ok: true };
+}
+
+function buildStoreFilter(session: SessionUser): Prisma.CorrectionWhereInput {
+  if (session.role === "OWNER") return {};
+  if (session.role === "MANAGER" && session.storeId) {
+    return { storeId: session.storeId };
+  }
+  return { id: "__none__" };
+}
+
+export async function listCorrectionsForAdmin(session: SessionUser): Promise<{
+  pending: CorrectionListItem[];
+  done: CorrectionListItem[];
+}> {
+  const storeFilter = buildStoreFilter(session);
+
+  const corrections = await prisma.correction.findMany({
+    where: storeFilter,
+    include: {
+      employee: { select: { fullName: true } },
+      store: { select: { name: true } },
+    },
+    orderBy: { requestedAt: "desc" },
+  });
+
+  const pendingCorrections = corrections
+    .filter((correction) => correction.status === "PENDING")
+    .sort((a, b) => b.requestedAt.getTime() - a.requestedAt.getTime());
+  const doneCorrections = corrections.filter(
+    (correction) => correction.status !== "PENDING",
+  );
+
+  const pending: CorrectionListItem[] = [];
+  const done: CorrectionListItem[] = [];
+
+  for (const correction of pendingCorrections) {
+    const workDateKey = formatJstDateKey(correction.workDate);
+    const computed = await buildEffectiveWorkSession(
+      correction.employeeId,
+      workDateKey,
+    );
+
+    let preview = null;
+    if (computed) {
+      const approved = await loadApprovedCorrections(
+        correction.employeeId,
+        workDateKey,
+      );
+      preview = previewCorrectionImpact(computed, workDateKey, approved, {
+        field: correction.field,
+        afterMinutes: correction.afterMinutes,
+      });
+    }
+
+    pending.push(toListItem(correction, preview));
+  }
+
+  for (const correction of doneCorrections) {
+    done.push(toListItem(correction));
+  }
+
+  return { pending, done };
+}
+
+export async function reviewCorrection(input: {
+  correctionId: string;
+  action: "approve" | "reject";
+  reviewer: SessionUser;
+}): Promise<
+  | { ok: true; message: string }
+  | { error: string; status: number }
+> {
+  const correction = await prisma.correction.findUnique({
+    where: { id: input.correctionId },
+    include: {
+      employee: { select: { fullName: true, name: true } },
+      store: { select: { name: true } },
+    },
+  });
+
+  if (!correction) {
+    return { error: "申請が見つかりません", status: 404 };
+  }
+
+  if (correction.status !== "PENDING") {
+    return { error: "この申請はすでに処理済みです", status: 409 };
+  }
+
+  if (!canAccessStore(input.reviewer, correction.storeId)) {
+    return { error: "この申請を処理する権限がありません", status: 403 };
+  }
+
+  const workDateKey = formatJstDateKey(correction.workDate);
+  const field = fromPrismaCorrectionField(correction.field);
+  const fieldLabel = correctionFieldLabel(field);
+  const afterValue = minutesToDisplay(
+    correction.afterMinutes,
+    field === "break",
+  );
+
+  await prisma.$transaction(async (tx) => {
+    await tx.correction.update({
+      where: { id: correction.id },
+      data: {
+        status: input.action === "approve" ? "APPROVED" : "REJECTED",
+        reviewedAt: new Date(),
+        reviewedById: input.reviewer.userId,
+      },
+    });
+
+    await tx.auditLog.create({
+      data: {
+        userId: input.reviewer.userId,
+        actorName: input.reviewer.displayName,
+        action:
+          input.action === "approve"
+            ? "CORRECTION_APPROVED"
+            : "CORRECTION_REJECTED",
+        target: `${correction.employee.fullName} ${formatWorkDateLabel(correction.workDate)}`,
+        detail: `${fieldLabel} → ${afterValue}`,
+      },
+    });
+  });
+
+  if (input.action === "approve") {
+    await syncWorkSessionForEmployeeDate(
+      correction.employeeId,
+      workDateKey,
+    );
+  }
+
+  const message =
+    input.action === "approve"
+      ? `${correction.employee.name}の${fieldLabel}を ${afterValue} に更新しました`
+      : `${correction.employee.name}の申請を却下しました`;
+
+  return { ok: true, message };
+}

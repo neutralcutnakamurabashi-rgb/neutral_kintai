@@ -1,0 +1,802 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowLeftRight,
+  ClipboardEdit,
+  Coffee,
+  LogIn,
+  LogOut,
+  MapPin,
+  X,
+} from "lucide-react";
+
+import { EmployeeAvatar } from "@/components/kiosk/employee-avatar";
+import {
+  type CorrectionField,
+  type CorrectionReasonId,
+  correctionFieldOptions,
+  correctionReasonOptions,
+  minutesToDisplay,
+  workMinutesToDecimal,
+  workMinutesToDisplay,
+  calcWorkMinutes,
+} from "@/lib/corrections";
+import { formatKioskDate, formatPunchTime } from "@/lib/kiosk/labels";
+import type {
+  KioskBootstrap,
+  KioskEmployee,
+  KioskPunchType,
+  KioskStore,
+} from "@/lib/kiosk/types";
+import { TimeAdjuster, ValueDiff } from "@/components/kiosk/correction-inputs";
+import { ReasonSelect } from "@/components/kiosk/reason-select";
+import type { CorrectionContext } from "@/lib/corrections/types";
+import { cn } from "@/lib/utils";
+
+type Screen =
+  | "employees"
+  | "pin"
+  | "actions"
+  | "move-store"
+  | "correction";
+
+const PIN_LENGTH = 4;
+
+function getContextMinutes(
+  context: CorrectionContext,
+  field: CorrectionField,
+): number {
+  switch (field) {
+    case "clock_in":
+      return context.clockInMinutes;
+    case "clock_out":
+      return context.clockOutMinutes;
+    case "break":
+      return context.breakMinutes;
+  }
+}
+
+export default function KioskPage() {
+  const [screen, setScreen] = useState<Screen>("employees");
+  const [selectedEmployee, setSelectedEmployee] = useState<KioskEmployee | null>(
+    null,
+  );
+  const [pin, setPin] = useState("");
+  const [stores, setStores] = useState<KioskStore[]>([]);
+  const [employees, setEmployees] = useState<KioskEmployee[]>([]);
+  const [currentStoreId, setCurrentStoreId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [correctionField, setCorrectionField] =
+    useState<CorrectionField>("clock_out");
+  const [correctedMinutes, setCorrectedMinutes] = useState(17 * 60);
+  const [correctionContext, setCorrectionContext] =
+    useState<CorrectionContext | null>(null);
+  const [correctionLoading, setCorrectionLoading] = useState(false);
+  const [submittingCorrection, setSubmittingCorrection] = useState(false);
+  const [correctionReason, setCorrectionReason] =
+    useState<CorrectionReasonId | null>(null);
+  const [toast, setToast] = useState<{
+    name: string;
+    message: string;
+  } | null>(null);
+  const [verifyingPin, setVerifyingPin] = useState(false);
+  const [punching, setPunching] = useState(false);
+  const [now, setNow] = useState(() => formatPunchTime(new Date()));
+  const [todayLabel, setTodayLabel] = useState(() => formatKioskDate(new Date()));
+
+  const currentStore = useMemo(
+    () => stores.find((store) => store.id === currentStoreId) ?? null,
+    [stores, currentStoreId],
+  );
+
+  useEffect(() => {
+    async function loadBootstrap() {
+      setLoading(true);
+      setLoadError(null);
+
+      const params = new URLSearchParams(window.location.search);
+      const savedStoreId = localStorage.getItem("kioskStoreId");
+      const storeId = params.get("storeId") ?? savedStoreId ?? "sakuradai";
+
+      try {
+        const res = await fetch(
+          `/api/kiosk/bootstrap?storeId=${encodeURIComponent(storeId)}`,
+        );
+        const data = (await res.json()) as KioskBootstrap | { error?: string };
+
+        if (!res.ok || !("currentStore" in data)) {
+          const message =
+            "error" in data ? data.error : "データの取得に失敗しました";
+          throw new Error(message ?? "データの取得に失敗しました");
+        }
+
+        setStores(data.stores);
+        setEmployees(data.employees);
+        setCurrentStoreId(data.currentStore.id);
+        localStorage.setItem("kioskStoreId", data.currentStore.id);
+      } catch (error) {
+        setLoadError(
+          error instanceof Error ? error.message : "データの取得に失敗しました",
+        );
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    void loadBootstrap();
+  }, []);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const current = new Date();
+      setNow(formatPunchTime(current));
+      setTodayLabel(formatKioskDate(current));
+    }, 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  function showToast(name: string, message: string) {
+    setToast({ name, message });
+    setTimeout(() => setToast(null), 3800);
+  }
+
+  function resetToEmployees() {
+    setScreen("employees");
+    setSelectedEmployee(null);
+    setPin("");
+    setCorrectionReason(null);
+    setCorrectionField("clock_out");
+    setCorrectedMinutes(17 * 60);
+    setCorrectionContext(null);
+  }
+
+  async function openCorrection() {
+    if (!selectedEmployee || !pin || !currentStoreId) return;
+
+    setCorrectionLoading(true);
+    try {
+      const res = await fetch("/api/kiosk/corrections/context", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          employeeId: selectedEmployee.id,
+          pin,
+          storeId: currentStoreId,
+        }),
+      });
+      const data = (await res.json()) as CorrectionContext | { error?: string };
+
+      if (!res.ok || !("clockInMinutes" in data)) {
+        showToast(
+          selectedEmployee.name,
+          "error" in data ? (data.error ?? "取得に失敗しました") : "取得に失敗しました",
+        );
+        return;
+      }
+
+      setCorrectionContext(data);
+      setCorrectionField("clock_out");
+      setCorrectedMinutes(data.clockOutMinutes);
+      setCorrectionReason(null);
+      setScreen("correction");
+    } catch {
+      showToast(selectedEmployee.name, "通信エラーが発生しました");
+    } finally {
+      setCorrectionLoading(false);
+    }
+  }
+
+  function selectField(field: CorrectionField) {
+    if (!correctionContext) return;
+    setCorrectionField(field);
+    setCorrectedMinutes(getContextMinutes(correctionContext, field));
+  }
+
+  const fieldConfig = correctionFieldOptions.find(
+    (f) => f.id === correctionField,
+  )!;
+  const beforeMinutes = correctionContext
+    ? getContextMinutes(correctionContext, correctionField)
+    : 0;
+  const beforeDisplay = minutesToDisplay(
+    beforeMinutes,
+    fieldConfig.isDuration,
+  );
+  const afterDisplay = minutesToDisplay(
+    correctedMinutes,
+    fieldConfig.isDuration,
+  );
+  const hasChange = beforeMinutes !== correctedMinutes;
+
+  const previewWorkMinutes = correctionContext
+    ? calcWorkMinutes(
+        correctionField === "clock_in"
+          ? correctedMinutes
+          : correctionContext.clockInMinutes,
+        correctionField === "clock_out"
+          ? correctedMinutes
+          : correctionContext.clockOutMinutes,
+        correctionField === "break"
+          ? correctedMinutes
+          : correctionContext.breakMinutes,
+      )
+    : 0;
+
+  async function submitCorrection() {
+    if (
+      !correctionReason ||
+      !hasChange ||
+      !selectedEmployee ||
+      !pin ||
+      !currentStoreId
+    ) {
+      return;
+    }
+
+    setSubmittingCorrection(true);
+    try {
+      const res = await fetch("/api/kiosk/corrections", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          employeeId: selectedEmployee.id,
+          pin,
+          storeId: currentStoreId,
+          field: correctionField,
+          afterMinutes: correctedMinutes,
+          reason: correctionReason,
+        }),
+      });
+      const data = (await res.json()) as { error?: string };
+
+      if (!res.ok) {
+        showToast(
+          selectedEmployee.name,
+          data.error ?? "申請の送信に失敗しました",
+        );
+        return;
+      }
+
+      const reasonLabel = correctionReasonOptions.find(
+        (r) => r.id === correctionReason,
+      )!.label;
+      showToast(
+        `${selectedEmployee.name}さん`,
+        `${fieldConfig.label} ${beforeDisplay}→${afterDisplay}（${reasonLabel}）を申請しました`,
+      );
+      setTimeout(resetToEmployees, 1400);
+    } catch {
+      showToast(selectedEmployee.name, "通信エラーが発生しました");
+    } finally {
+      setSubmittingCorrection(false);
+    }
+  }
+
+  function handlePinDigit(digit: string) {
+    if (pin.length >= PIN_LENGTH || verifyingPin) return;
+    const next = pin + digit;
+    setPin(next);
+    if (next.length === PIN_LENGTH) {
+      void verifyPin(next);
+    }
+  }
+
+  async function verifyPin(pinValue: string) {
+    if (!selectedEmployee) return;
+    setVerifyingPin(true);
+    try {
+      const res = await fetch("/api/kiosk/verify-pin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          employeeId: selectedEmployee.id,
+          pin: pinValue,
+        }),
+      });
+      const data = (await res.json()) as { ok?: boolean };
+      if (data.ok) {
+        setScreen("actions");
+      } else {
+        showToast(selectedEmployee.name, "PINが正しくありません");
+        setPin("");
+      }
+    } catch {
+      showToast(selectedEmployee.name, "通信エラーが発生しました");
+      setPin("");
+    } finally {
+      setVerifyingPin(false);
+    }
+  }
+
+  async function handlePunch(type: KioskPunchType) {
+    if (!selectedEmployee || !pin || !currentStoreId || punching) return;
+
+    setPunching(true);
+    try {
+      const res = await fetch("/api/kiosk/punch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          employeeId: selectedEmployee.id,
+          pin,
+          storeId: currentStoreId,
+          type,
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        displayTime?: string;
+        actionLabel?: string;
+        error?: string;
+      };
+
+      if (data.ok && data.displayTime && data.actionLabel) {
+        showToast(
+          `${selectedEmployee.name}さん`,
+          `${data.displayTime}に${data.actionLabel}打刻しました`,
+        );
+        setTimeout(resetToEmployees, 2200);
+      } else {
+        showToast(selectedEmployee.name, data.error ?? "打刻に失敗しました");
+      }
+    } catch {
+      showToast(selectedEmployee.name, "通信エラーが発生しました");
+    } finally {
+      setPunching(false);
+    }
+  }
+
+  async function handleMoveStart(targetStoreId: string) {
+    if (!selectedEmployee || !pin || !currentStoreId || punching) return;
+
+    const targetStore = stores.find((store) => store.id === targetStoreId);
+    if (!targetStore) return;
+
+    setPunching(true);
+    try {
+      const res = await fetch("/api/kiosk/punch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          employeeId: selectedEmployee.id,
+          pin,
+          storeId: currentStoreId,
+          type: "STORE_MOVE",
+          moveToStoreId: targetStoreId,
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        displayTime?: string;
+        error?: string;
+      };
+
+      if (data.ok && data.displayTime) {
+        showToast(
+          `${selectedEmployee.name}さん`,
+          `${data.displayTime}に${targetStore.name}へ移動開始しました`,
+        );
+        setTimeout(resetToEmployees, 2200);
+      } else {
+        showToast(selectedEmployee.name, data.error ?? "打刻に失敗しました");
+      }
+    } catch {
+      showToast(selectedEmployee.name, "通信エラーが発生しました");
+    } finally {
+      setPunching(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-canvas">
+        <p className="text-sm text-muted-foreground">読み込み中...</p>
+      </div>
+    );
+  }
+
+  if (loadError || !currentStore) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-canvas px-6">
+        <p className="text-sm text-destructive">{loadError ?? "店舗情報がありません"}</p>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="rounded-lg border border-border bg-card px-4 py-2 text-sm hover:bg-muted"
+        >
+          再読み込み
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-h-screen flex-col bg-canvas text-foreground">
+      <header className="flex items-center justify-between border-b border-border bg-card px-6 py-4">
+        <div>
+          <p className="text-xs font-medium tracking-widest text-primary uppercase">
+            Neutral 勤怠
+          </p>
+          <div className="mt-1 flex items-center gap-2">
+            <MapPin className="size-4 text-primary" />
+            <span className="text-lg font-semibold">{currentStore.name}</span>
+          </div>
+        </div>
+        <div className="text-right">
+          <p className="text-3xl font-light text-foreground tabular-nums">{now}</p>
+          <p className="text-xs text-muted-foreground">{todayLabel}</p>
+        </div>
+      </header>
+
+      <main className="relative flex flex-1 flex-col p-6">
+        {screen === "employees" && (
+          <>
+            <h2 className="mb-4 text-center text-lg text-muted-foreground">
+              名前をタップしてください
+            </h2>
+            <div className="mx-auto grid w-full max-w-3xl grid-cols-2 gap-3 sm:grid-cols-3">
+              {employees.map((emp) => (
+                <button
+                  key={emp.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedEmployee(emp);
+                    setPin("");
+                    setScreen("pin");
+                  }}
+                  className="flex flex-col items-center justify-center rounded-2xl border border-border bg-card px-4 py-8 shadow-sm ring-1 ring-foreground/5 transition-all hover:border-primary/30 hover:shadow-md active:scale-[0.98]"
+                >
+                  <EmployeeAvatar employeeId={emp.id} name={emp.name} size="md" />
+                  <span className="mt-3 text-xl font-medium">{emp.name}</span>
+                  <span className="mt-1 text-xs text-muted-foreground">
+                    {stores.find((s) => s.id === emp.homeStoreId)?.shortName}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+
+        {screen === "pin" && selectedEmployee && (
+          <div className="mx-auto flex w-full max-w-sm flex-1 flex-col items-center justify-center">
+            <button
+              type="button"
+              onClick={resetToEmployees}
+              className="mb-6 flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+            >
+              <X className="size-4" /> 戻る
+            </button>
+            <EmployeeAvatar
+              employeeId={selectedEmployee.id}
+              name={selectedEmployee.name}
+              size="lg"
+            />
+            <p className="mt-3 text-2xl font-semibold">{selectedEmployee.name}</p>
+            <p className="mt-1 text-sm text-muted-foreground">4桁のPINを入力</p>
+
+            <div className="mt-8 flex gap-3">
+              {Array.from({ length: PIN_LENGTH }).map((_, i) => (
+                <div
+                  key={i}
+                  className={cn(
+                    "flex size-4 items-center justify-center rounded-full border-2",
+                    i < pin.length
+                      ? "border-primary bg-primary"
+                      : "border-border bg-card",
+                  )}
+                />
+              ))}
+            </div>
+
+            <div className="mt-8 grid grid-cols-3 gap-3">
+              {["1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "⌫"].map(
+                (key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    disabled={verifyingPin}
+                    onClick={() => {
+                      if (key === "C") setPin("");
+                      else if (key === "⌫") setPin((p) => p.slice(0, -1));
+                      else handlePinDigit(key);
+                    }}
+                    className="flex h-16 w-20 items-center justify-center rounded-xl border border-border bg-card text-2xl font-medium text-foreground shadow-sm transition-colors hover:bg-muted active:bg-accent disabled:opacity-50"
+                  >
+                    {key}
+                  </button>
+                ),
+              )}
+            </div>
+          </div>
+        )}
+
+        {screen === "actions" && selectedEmployee && (
+          <div className="mx-auto flex w-full max-w-lg flex-1 flex-col items-center justify-center">
+            <p className="mb-2 text-sm text-muted-foreground">
+              {selectedEmployee.fullName}
+            </p>
+            <p className="mb-1 text-4xl font-light text-foreground tabular-nums">
+              {now}
+            </p>
+            <p className="mb-8 text-xs text-muted-foreground">現在時刻</p>
+            <h2 className="mb-6 text-xl font-semibold">打刻を選択</h2>
+            <div className="grid w-full grid-cols-2 gap-3">
+              <ActionButton
+                icon={LogIn}
+                label="出勤"
+                tone="emerald"
+                disabled={punching}
+                onClick={() => void handlePunch("CLOCK_IN")}
+              />
+              <ActionButton
+                icon={LogOut}
+                label="退勤"
+                tone="rose"
+                disabled={punching}
+                onClick={() => void handlePunch("CLOCK_OUT")}
+              />
+              <ActionButton
+                icon={Coffee}
+                label="休憩開始"
+                tone="amber"
+                disabled={punching}
+                onClick={() => void handlePunch("BREAK_START")}
+              />
+              <ActionButton
+                icon={Coffee}
+                label="休憩終了"
+                tone="amber"
+                disabled={punching}
+                onClick={() => void handlePunch("BREAK_END")}
+              />
+              <ActionButton
+                icon={ArrowLeftRight}
+                label="店舗移動"
+                tone="sky"
+                className="col-span-2"
+                disabled={punching}
+                onClick={() => setScreen("move-store")}
+              />
+            </div>
+
+            <div className="mt-6 w-full border-t border-border pt-6">
+              <button
+                type="button"
+                disabled={correctionLoading || punching}
+                onClick={() => void openCorrection()}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-primary/25 bg-accent px-4 py-4 text-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-accent/80"
+              >
+                <ClipboardEdit className="size-5 text-primary" />
+                修正申請
+              </button>
+              <p className="mt-2 text-center text-[11px] text-muted-foreground">
+                休憩・出退勤の打刻修正を店長に申請
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={resetToEmployees}
+              className="mt-8 text-sm text-muted-foreground hover:text-foreground"
+            >
+              キャンセル
+            </button>
+          </div>
+        )}
+
+        {screen === "correction" && selectedEmployee && (
+          <div className="mx-auto w-full max-w-lg flex-1">
+            <button
+              type="button"
+              onClick={() => setScreen("actions")}
+              className="mb-6 flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+            >
+              ← 打刻に戻る
+            </button>
+
+            <p className="text-sm text-muted-foreground">{selectedEmployee.fullName}</p>
+            <h2 className="mt-1 text-2xl font-semibold">修正申請</h2>
+            <p className="mt-2 text-sm text-muted-foreground">
+              時刻・休憩時間を +/- で調整し、理由を選んで申請します。承認されると管理画面の数値も自動で更新されます。
+            </p>
+
+            <div className="mt-6 space-y-4">
+              <div>
+                <label className="mb-2 block text-xs text-muted-foreground">対象日</label>
+                <div className="rounded-xl border border-border bg-card px-4 py-3 text-sm ring-1 ring-foreground/5">
+                  {correctionContext?.workDateLabel ?? todayLabel}
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-2 block text-xs text-muted-foreground">
+                  修正する項目
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {correctionFieldOptions.map((field) => (
+                    <button
+                      key={field.id}
+                      type="button"
+                      onClick={() => selectField(field.id)}
+                      className={cn(
+                        "rounded-xl border px-3 py-3 text-xs font-medium transition-colors sm:text-sm",
+                        correctionField === field.id
+                          ? "border-primary/40 bg-accent text-foreground"
+                          : "border-border bg-card text-foreground/80 hover:bg-muted",
+                      )}
+                    >
+                      {field.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <ValueDiff
+                variant="kiosk"
+                fieldLabel="現在の記録"
+                before={beforeDisplay}
+                after={afterDisplay}
+              />
+
+              <TimeAdjuster
+                label={`修正後の${fieldConfig.label}`}
+                valueMinutes={correctedMinutes}
+                onChange={setCorrectedMinutes}
+                isDuration={fieldConfig.isDuration}
+                min={fieldConfig.min}
+                max={fieldConfig.max}
+                step={fieldConfig.step}
+                variant="kiosk"
+              />
+
+              {hasChange && (
+                <div className="rounded-xl border border-primary/20 bg-accent px-4 py-3 text-sm">
+                  <p className="text-xs text-muted-foreground">承認後の労働時間（見込み）</p>
+                  <p className="mt-1 font-semibold text-primary tabular-nums">
+                    {workMinutesToDisplay(previewWorkMinutes)}
+                    <span className="ml-2 text-sm font-normal text-muted-foreground">
+                      実働 {workMinutesToDecimal(previewWorkMinutes)}
+                    </span>
+                  </p>
+                </div>
+              )}
+
+              <div>
+                <label className="mb-2 block text-xs text-muted-foreground">
+                  理由（いずれかを選択）
+                </label>
+                <ReasonSelect
+                  value={correctionReason}
+                  onChange={setCorrectionReason}
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void submitCorrection()}
+                disabled={!correctionReason || !hasChange || submittingCorrection}
+                className="w-full rounded-xl bg-primary py-4 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                申請を送信
+              </button>
+              {!hasChange && (
+                <p className="text-center text-[11px] text-muted-foreground">
+                  時刻を変更すると申請できます
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {screen === "move-store" && selectedEmployee && (
+          <div className="mx-auto w-full max-w-md flex-1">
+            <button
+              type="button"
+              onClick={() => setScreen("actions")}
+              className="mb-6 flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+            >
+              ← 戻る
+            </button>
+            <h2 className="mb-2 text-xl font-semibold">移動先店舗を選択</h2>
+            <p className="mb-6 text-sm text-muted-foreground">
+              現在: {currentStore.name}
+            </p>
+            <div className="space-y-3">
+              {stores
+                .filter((store) => store.id !== currentStoreId)
+                .map((store) => (
+                  <button
+                    key={store.id}
+                    type="button"
+                    disabled={punching}
+                    onClick={() => void handleMoveStart(store.id)}
+                    className="flex w-full items-center gap-3 rounded-xl border border-border bg-card px-5 py-4 text-left shadow-sm ring-1 ring-foreground/5 transition-colors hover:border-primary/30 hover:bg-muted disabled:opacity-50"
+                  >
+                    <MapPin className="size-5 text-primary" />
+                    <span className="text-lg font-medium">{store.name}</span>
+                  </button>
+                ))}
+            </div>
+          </div>
+        )}
+
+        {toast && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-8 flex justify-center px-6">
+            <div className="min-w-[16rem] rounded-2xl bg-foreground px-6 py-4 text-center shadow-lg">
+              <p className="text-base font-semibold text-background">
+                {toast.name}
+              </p>
+              <p className="mt-1 text-sm text-background/85">{toast.message}</p>
+            </div>
+          </div>
+        )}
+      </main>
+
+      <footer className="flex items-center justify-between border-t border-border bg-card px-6 py-3 text-xs text-muted-foreground">
+        <span>端末: {currentStore.tabletLabel ?? `${currentStore.name}タブレット`}</span>
+        <Link href="/admin" className="hover:text-primary">
+          管理画面へ
+        </Link>
+      </footer>
+    </div>
+  );
+}
+
+const actionButtonTones = {
+  emerald: {
+    button:
+      "border border-emerald-200/90 bg-emerald-50/80 text-emerald-900 hover:bg-emerald-100/90",
+    icon: "text-emerald-700/80",
+  },
+  rose: {
+    button:
+      "border border-rose-200/90 bg-rose-50/80 text-rose-900 hover:bg-rose-100/90",
+    icon: "text-rose-700/80",
+  },
+  amber: {
+    button:
+      "border border-amber-200/90 bg-amber-50/80 text-amber-950 hover:bg-amber-100/90",
+    icon: "text-amber-800/80",
+  },
+  sky: {
+    button:
+      "border border-sky-200/90 bg-sky-50/80 text-sky-900 hover:bg-sky-100/90",
+    icon: "text-sky-700/80",
+  },
+} as const;
+
+function ActionButton({
+  icon: Icon,
+  label,
+  tone,
+  className,
+  disabled,
+  onClick,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  tone: keyof typeof actionButtonTones;
+  className?: string;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  const styles = actionButtonTones[tone];
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className={cn(
+        "flex flex-col items-center justify-center gap-2 rounded-2xl px-4 py-7 shadow-sm transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50",
+        styles.button,
+        className,
+      )}
+    >
+      <Icon className={cn("size-7", styles.icon)} />
+      <span className="text-base font-semibold">{label}</span>
+    </button>
+  );
+}

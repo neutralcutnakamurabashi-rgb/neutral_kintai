@@ -1,0 +1,323 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+
+import {
+  AdminShell,
+  DataTable,
+  SectionBlock,
+} from "@/components/layout/admin-shell";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import type { AdminEmployee, AdminStore } from "@/lib/admin/types";
+
+type FormState = {
+  name: string;
+  fullName: string;
+  pin: string;
+  role: AdminEmployee["role"];
+  employmentType: AdminEmployee["employmentType"];
+  hourlyRate: string;
+  homeStoreId: string;
+  gasSheetName: string;
+};
+
+function emptyForm(stores: AdminStore[]): FormState {
+  return {
+    name: "",
+    fullName: "",
+    pin: "",
+    role: "employee",
+    employmentType: "hourly",
+    hourlyRate: "",
+    homeStoreId: stores[0]?.id ?? "",
+    gasSheetName: "",
+  };
+}
+
+function employeeToForm(employee: AdminEmployee): FormState {
+  return {
+    name: employee.name,
+    fullName: employee.fullName,
+    pin: "",
+    role: employee.role,
+    employmentType: employee.employmentType,
+    hourlyRate: employee.hourlyRate ? String(employee.hourlyRate) : "",
+    homeStoreId: employee.homeStoreId,
+    gasSheetName: employee.gasSheetName ?? "",
+  };
+}
+
+export function EmployeesClient({
+  employees,
+  stores,
+  periodLabel,
+  isOwner,
+}: {
+  employees: AdminEmployee[];
+  stores: AdminStore[];
+  periodLabel: string;
+  isOwner: boolean;
+}) {
+  const router = useRouter();
+  const [mode, setMode] = useState<"list" | "create" | "edit">("list");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [form, setForm] = useState<FormState>(emptyForm(stores));
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  function openCreate() {
+    setForm(emptyForm(stores));
+    setEditingId(null);
+    setError(null);
+    setMode("create");
+  }
+
+  function openEdit(employee: AdminEmployee) {
+    setForm(employeeToForm(employee));
+    setEditingId(employee.id);
+    setError(null);
+    setMode("edit");
+  }
+
+  function closeForm() {
+    setMode("list");
+    setEditingId(null);
+    setError(null);
+  }
+
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    setLoading(true);
+    setError(null);
+
+    const payload = {
+      name: form.name,
+      fullName: form.fullName,
+      pin: form.pin || undefined,
+      role: form.role,
+      employmentType: form.employmentType,
+      hourlyRate:
+        form.employmentType === "hourly" && form.hourlyRate
+          ? Number(form.hourlyRate)
+          : null,
+      homeStoreId: form.homeStoreId,
+      gasSheetName: form.gasSheetName || null,
+    };
+
+    try {
+      const res = await fetch(
+        mode === "create"
+          ? "/api/admin/employees"
+          : `/api/admin/employees/${editingId}`,
+        {
+          method: mode === "create" ? "POST" : "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        },
+      );
+      const data = (await res.json()) as { error?: string };
+
+      if (!res.ok) {
+        setError(data.error ?? "保存に失敗しました");
+        return;
+      }
+
+      closeForm();
+      router.refresh();
+    } catch {
+      setError("通信エラーが発生しました");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <AdminShell
+      title="従業員管理"
+      description="PIN・雇用形態・所属店舗・時給の管理"
+      periodLabel={periodLabel}
+      actions={
+        isOwner ? (
+          <Button size="sm" onClick={openCreate} disabled={mode !== "list"}>
+            従業員を追加
+          </Button>
+        ) : undefined
+      }
+    >
+      {mode !== "list" && (
+        <SectionBlock title={mode === "create" ? "従業員を追加" : "従業員を編集"}>
+          <form
+            onSubmit={handleSubmit}
+            className="space-y-4 rounded-xl bg-card p-4 ring-1 ring-foreground/10"
+          >
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="space-y-1 text-sm">
+                <span className="text-muted-foreground">表示名（キオスク）</span>
+                <Input
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  required
+                />
+              </label>
+              <label className="space-y-1 text-sm">
+                <span className="text-muted-foreground">氏名</span>
+                <Input
+                  value={form.fullName}
+                  onChange={(e) =>
+                    setForm({ ...form, fullName: e.target.value })
+                  }
+                  required
+                />
+              </label>
+              <label className="space-y-1 text-sm">
+                <span className="text-muted-foreground">
+                  PIN（4桁）{mode === "edit" && " — 空欄なら変更なし"}
+                </span>
+                <Input
+                  value={form.pin}
+                  onChange={(e) => setForm({ ...form, pin: e.target.value })}
+                  inputMode="numeric"
+                  maxLength={4}
+                  required={mode === "create"}
+                />
+              </label>
+              <label className="space-y-1 text-sm">
+                <span className="text-muted-foreground">GASシート名</span>
+                <Input
+                  value={form.gasSheetName}
+                  onChange={(e) =>
+                    setForm({ ...form, gasSheetName: e.target.value })
+                  }
+                  placeholder="例: 矢島"
+                />
+              </label>
+              <label className="space-y-1 text-sm">
+                <span className="text-muted-foreground">ロール</span>
+                <select
+                  className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                  value={form.role}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      role: e.target.value as AdminEmployee["role"],
+                    })
+                  }
+                >
+                  <option value="employee">従業員</option>
+                  <option value="manager">店長</option>
+                  <option value="owner">オーナー</option>
+                </select>
+              </label>
+              <label className="space-y-1 text-sm">
+                <span className="text-muted-foreground">雇用形態</span>
+                <select
+                  className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                  value={form.employmentType}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      employmentType: e.target
+                        .value as AdminEmployee["employmentType"],
+                    })
+                  }
+                >
+                  <option value="hourly">時給制</option>
+                  <option value="monthly">月給制</option>
+                </select>
+              </label>
+              <label className="space-y-1 text-sm">
+                <span className="text-muted-foreground">時給（円）</span>
+                <Input
+                  type="number"
+                  value={form.hourlyRate}
+                  onChange={(e) =>
+                    setForm({ ...form, hourlyRate: e.target.value })
+                  }
+                  disabled={form.employmentType !== "hourly"}
+                />
+              </label>
+              <label className="space-y-1 text-sm">
+                <span className="text-muted-foreground">所属店舗</span>
+                <select
+                  className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                  value={form.homeStoreId}
+                  onChange={(e) =>
+                    setForm({ ...form, homeStoreId: e.target.value })
+                  }
+                >
+                  {stores.map((store) => (
+                    <option key={store.id} value={store.id}>
+                      {store.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            {error && <p className="text-sm text-destructive">{error}</p>}
+
+            <div className="flex gap-2">
+              <Button type="submit" disabled={loading}>
+                {loading ? "保存中…" : "保存"}
+              </Button>
+              <Button type="button" variant="outline" onClick={closeForm}>
+                キャンセル
+              </Button>
+            </div>
+          </form>
+        </SectionBlock>
+      )}
+
+      <SectionBlock title="従業員一覧">
+        <DataTable
+          headers={[
+            "氏名",
+            "ロール",
+            "雇用形態",
+            "所属店舗",
+            "時給",
+            "GAS",
+            "PIN",
+            "",
+          ]}
+          rows={
+            employees.length > 0
+              ? employees.map((employee) => [
+                  employee.fullName,
+                  <Badge key={`${employee.id}-role`} variant="outline">
+                    {employee.role === "owner"
+                      ? "オーナー"
+                      : employee.role === "manager"
+                        ? "店長"
+                        : "従業員"}
+                  </Badge>,
+                  employee.employmentType === "hourly" ? "時給制" : "月給制",
+                  employee.homeStoreName,
+                  employee.hourlyRate
+                    ? `¥${employee.hourlyRate.toLocaleString()}`
+                    : "—",
+                  employee.gasSheetName ?? "—",
+                  "••••",
+                  isOwner ? (
+                    <Button
+                      key={`${employee.id}-edit`}
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => openEdit(employee)}
+                    >
+                      編集
+                    </Button>
+                  ) : (
+                    ""
+                  ),
+                ])
+              : [["（データなし）", "—", "—", "—", "—", "—", "—", ""]]
+          }
+        />
+      </SectionBlock>
+    </AdminShell>
+  );
+}

@@ -1,0 +1,26 @@
+export type KioskStore = {
+  id: string;
+  name: string;
+  shortName: string;
+  tabletLabel: string | null;
+};
+
+export type KioskEmployee = {
+  id: string;
+  name: string;
+  fullName: string;
+  homeStoreId: string;
+};
+
+export type KioskPunchType =
+  | "CLOCK_IN"
+  | "CLOCK_OUT"
+  | "BREAK_START"
+  | "BREAK_END"
+  | "STORE_MOVE";
+
+export type KioskBootstrap = {
+  currentStore: KioskStore;
+  stores: KioskStore[];
+  employees: KioskEmployee[];
+};

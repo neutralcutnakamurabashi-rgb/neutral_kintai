@@ -1,0 +1,101 @@
+import type { AttendanceStatus } from "@/lib/attendance/status";
+
+export type AdminStore = {
+  id: string;
+  name: string;
+  shortName: string;
+  tabletLabel: string | null;
+};
+
+export type AdminEmployee = {
+  id: string;
+  name: string;
+  fullName: string;
+  role: "employee" | "manager" | "owner";
+  employmentType: "hourly" | "monthly";
+  hourlyRate: number | null;
+  homeStoreId: string;
+  homeStoreName: string;
+  gasSheetName: string | null;
+};
+
+export type DashboardRow = {
+  employeeName: string;
+  storeName: string;
+  status: AttendanceStatus;
+  since: string;
+  segment: string;
+};
+
+export type DashboardStats = {
+  workingCount: number;
+  breakCount: number;
+  offCount: number;
+  pendingCorrectionCount: number;
+};
+
+export type DailyRecord = {
+  id: string;
+  date: string;
+  dateLabel: string;
+  employeeId: string;
+  employeeName: string;
+  storeId: string;
+  storeName: string;
+  clockIn: string | null;
+  clockOut: string | null;
+  breakTime: string | null;
+  workHours: string | null;
+  regularHours: string | null;
+  overtimeHours: string | null;
+  actualDecimal: number | null;
+  status: AttendanceStatus;
+  segments: string;
+  hasCorrection: boolean;
+};
+
+export type GasPreviewRow = {
+  dateLabel: string;
+  employeeName: string;
+  clockIn: string;
+  breakTime: string;
+  clockOut: string;
+  workHours: string;
+  regularHours: string;
+  overtimeHours: string | null;
+  actualDecimal: number;
+};
+
+export type MonthlyEmployeeSummary = {
+  employeeId: string;
+  employeeName: string;
+  employmentType: "hourly" | "monthly";
+  workingDays: number;
+  totalHours: number;
+  regularHours: number;
+  overtimeHours: number;
+  paidLeaveDays: number;
+  hourlyRate: number | null;
+  gasSynced: boolean;
+};
+
+export type StorePlSummary = {
+  employeeName: string;
+  storeName: string;
+  workHours: number;
+  moveHours: number;
+};
+
+export type PlSummaryResult = {
+  rows: StorePlSummary[];
+  source: "closed" | "live";
+};
+
+export type AuditLogItem = {
+  id: string;
+  at: string;
+  actor: string;
+  action: string;
+  target: string;
+  detail: string;
+};
