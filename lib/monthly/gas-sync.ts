@@ -1,9 +1,13 @@
 import type { SessionUser } from "@/lib/auth/types";
 import type { ClosingPeriod } from "@/lib/admin/context";
 import { buildEmployeeGasRows } from "@/lib/monthly/gas-rows";
-import { exportGasSheets } from "@/lib/sheets/gas-export";
+import {
+  exportGasSheets,
+  formatGasExportDetail,
+} from "@/lib/sheets/gas-export";
 import { isSheetsConfigured } from "@/lib/sheets/client";
 import { prisma } from "@/lib/prisma";
+import type { MonthlyClose } from "@prisma/client";
 
 export type GasSyncResult =
   | {
@@ -16,6 +20,33 @@ export type GasSyncResult =
       error: string;
       status: number;
     };
+
+async function findClosedPeriodForGasSync(
+  monthlyCloseId?: string,
+): Promise<MonthlyClose | null> {
+  if (monthlyCloseId) {
+    return prisma.monthlyClose.findUnique({ where: { id: monthlyCloseId } });
+  }
+
+  const withData = {
+    monthlySummaries: { some: { workingDays: { gt: 0 } } },
+  };
+
+  return (
+    (await prisma.monthlyClose.findFirst({
+      where: { status: "CLOSED", gasSyncedAt: null, ...withData },
+      orderBy: { endDate: "desc" },
+    })) ??
+    (await prisma.monthlyClose.findFirst({
+      where: { status: "CLOSED", ...withData },
+      orderBy: { endDate: "desc" },
+    })) ??
+    (await prisma.monthlyClose.findFirst({
+      where: { status: "CLOSED" },
+      orderBy: { endDate: "desc" },
+    }))
+  );
+}
 
 export async function resyncGasForClosedPeriod(
   reviewer: SessionUser,
@@ -34,12 +65,7 @@ export async function resyncGasForClosedPeriod(
     };
   }
 
-  const period = monthlyCloseId
-    ? await prisma.monthlyClose.findUnique({ where: { id: monthlyCloseId } })
-    : await prisma.monthlyClose.findFirst({
-        where: { status: "CLOSED" },
-        orderBy: { endDate: "desc" },
-      });
+  const period = await findClosedPeriodForGasSync(monthlyCloseId);
 
   if (!period || period.status !== "CLOSED") {
     return { ok: false, error: "確定済みの締め期間が見つかりません", status: 404 };
@@ -71,15 +97,20 @@ export async function resyncGasForClosedPeriod(
   try {
     const exportResult = await exportGasSheets(gasRowsByEmployee);
 
+    if (exportResult.syncedEmployees.length === 0) {
+      return {
+        ok: false,
+        error: `${period.periodLabel}: 書き込める従業員がいません。${formatGasExportDetail(exportResult)}`,
+        status: 409,
+      };
+    }
+
     await prisma.monthlyClose.update({
       where: { id: period.id },
       data: { gasSyncedAt: new Date() },
     });
 
-    let gasDetail = `GAS連携: ${exportResult.syncedEmployees.length}名`;
-    if (exportResult.skippedEmployees.length > 0) {
-      gasDetail += `（スキップ: ${exportResult.skippedEmployees.join("、")}）`;
-    }
+    const gasDetail = formatGasExportDetail(exportResult);
 
     await prisma.auditLog.create({
       data: {

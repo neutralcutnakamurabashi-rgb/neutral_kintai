@@ -59,8 +59,22 @@ export async function writeEmployeeGasSheet(
 
 export type GasExportResult = {
   syncedEmployees: string[];
-  skippedEmployees: string[];
+  skippedNoSheetName: string[];
+  skippedNoRows: string[];
 };
+
+function formatGasExportDetail(result: GasExportResult): string {
+  let detail = `GAS連携: ${result.syncedEmployees.length}名`;
+  if (result.skippedNoSheetName.length > 0) {
+    detail += `（GASシート名未設定: ${result.skippedNoSheetName.join("、")}）`;
+  }
+  if (result.skippedNoRows.length > 0) {
+    detail += `（勤務データなし: ${result.skippedNoRows.join("、")}）`;
+  }
+  return detail;
+}
+
+export { formatGasExportDetail };
 
 export async function exportGasSheets(
   employees: Array<{
@@ -71,16 +85,17 @@ export async function exportGasSheets(
   }>,
 ): Promise<GasExportResult> {
   const syncedEmployees: string[] = [];
-  const skippedEmployees: string[] = [];
+  const skippedNoSheetName: string[] = [];
+  const skippedNoRows: string[] = [];
 
   for (const employee of employees) {
     if (!employee.gasSheetName) {
-      skippedEmployees.push(employee.fullName);
+      skippedNoSheetName.push(employee.fullName);
       continue;
     }
 
     if (employee.rows.length === 0) {
-      skippedEmployees.push(employee.fullName);
+      skippedNoRows.push(employee.fullName);
       continue;
     }
 
@@ -88,5 +103,5 @@ export async function exportGasSheets(
     syncedEmployees.push(employee.fullName);
   }
 
-  return { syncedEmployees, skippedEmployees };
+  return { syncedEmployees, skippedNoSheetName, skippedNoRows };
 }

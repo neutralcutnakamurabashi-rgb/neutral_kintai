@@ -6,7 +6,7 @@ import {
   aggregateStoreSummaries,
 } from "@/lib/monthly/aggregate";
 import { buildEmployeeGasRows } from "@/lib/monthly/gas-rows";
-import { exportGasSheets } from "@/lib/sheets/gas-export";
+import { exportGasSheets, formatGasExportDetail } from "@/lib/sheets/gas-export";
 import { isSheetsConfigured } from "@/lib/sheets/client";
 import { nextClosingPeriod } from "@/lib/monthly/period";
 import { prisma } from "@/lib/prisma";
@@ -173,10 +173,7 @@ export async function closeMonthlyPeriod(
       });
 
       gasSynced = exportResult.syncedEmployees.length > 0;
-      gasDetail = `GAS連携: ${exportResult.syncedEmployees.length}名`;
-      if (exportResult.skippedEmployees.length > 0) {
-        gasDetail += `（スキップ: ${exportResult.skippedEmployees.join("、")}）`;
-      }
+      gasDetail = formatGasExportDetail(exportResult);
 
       await prisma.auditLog.create({
         data: {

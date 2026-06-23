@@ -56,7 +56,7 @@ export function MonthlyGasSyncButton({
   return (
     <div className="flex flex-col items-end gap-1">
       <Button size="sm" variant="outline" disabled={loading} onClick={handleSync}>
-        {loading ? "連携中…" : "GAS再連携"}
+        {loading ? "連携中…" : "GAS再連携（確定済み）"}
       </Button>
       {feedback && (
         <p className="max-w-xs text-right text-xs text-muted-foreground">
