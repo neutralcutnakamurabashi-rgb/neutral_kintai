@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SheetsServiceAccountShareHint } from "@/components/admin/sheets-service-account-share-hint";
 import { spreadsheetUrl } from "@/lib/sheets/spreadsheet-id";
 
 export function MonthlySpreadsheetForm({
@@ -12,11 +13,13 @@ export function MonthlySpreadsheetForm({
   periodLabel,
   currentSpreadsheetId,
   isOwner,
+  serviceAccountEmail,
 }: {
   monthlyCloseId: string;
   periodLabel: string;
   currentSpreadsheetId: string | null;
   isOwner: boolean;
+  serviceAccountEmail: string | null;
 }) {
   const router = useRouter();
   const [value, setValue] = useState(
@@ -58,7 +61,13 @@ export function MonthlySpreadsheetForm({
   }
 
   return (
-    <form
+    <div className="space-y-3">
+      {serviceAccountEmail && (
+        <SheetsServiceAccountShareHint
+          serviceAccountEmail={serviceAccountEmail}
+        />
+      )}
+      <form
       onSubmit={handleSave}
       className="space-y-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10"
     >
@@ -92,5 +101,6 @@ export function MonthlySpreadsheetForm({
       </div>
       {feedback && <p className="text-xs text-muted-foreground">{feedback}</p>}
     </form>
+    </div>
   );
 }

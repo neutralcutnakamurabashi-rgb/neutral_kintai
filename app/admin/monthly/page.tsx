@@ -17,11 +17,13 @@ import { MonthlyGasSyncButton } from "@/components/admin/monthly-gas-sync-button
 import { MonthlySpreadsheetForm } from "@/components/admin/monthly-spreadsheet-form";
 import { MonthlySummariesTable } from "@/components/admin/monthly-summaries-table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { getServiceAccountEmail } from "@/lib/sheets/client";
 import { prisma } from "@/lib/prisma";
 
 export default async function MonthlyPage() {
   const session = await requireAdminSession();
   const period = await getClosingPeriod();
+  const serviceAccountEmail = getServiceAccountEmail();
   const [summaries, dailyByEmployee, stores] = await Promise.all([
     getMonthlySummaries(session),
     getMonthlyDailyRecordsByEmployee(session),
@@ -69,7 +71,7 @@ export default async function MonthlyPage() {
             <CardTitle className="text-sm">確定フロー</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 text-sm text-muted-foreground">
-            <p>1. 給与ファイルをコピー → 下の URL 欄に貼り付けて保存</p>
+            <p>1. 給与ファイルをコピー → サービスアカウントに編集者共有 → URL を貼り付けて保存</p>
             <p>2. 店長が申請漏れ・打刻ミスを確定前に対応</p>
             <p>3. オーナーが内容を確認 → 確定ボタン</p>
             <p>4. Google スプレッドシート（GAS給与）へ自動書き込み</p>
@@ -83,6 +85,7 @@ export default async function MonthlyPage() {
               periodLabel={period.label}
               currentSpreadsheetId={period.gasSpreadsheetId}
               isOwner={session.role === "OWNER"}
+              serviceAccountEmail={serviceAccountEmail}
             />
           </SectionBlock>
         )}
@@ -96,6 +99,7 @@ export default async function MonthlyPage() {
                 periodLabel={lastClosedPeriod.periodLabel}
                 currentSpreadsheetId={lastClosedPeriod.gasSpreadsheetId}
                 isOwner={session.role === "OWNER"}
+                serviceAccountEmail={serviceAccountEmail}
               />
             </SectionBlock>
           )}

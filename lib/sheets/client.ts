@@ -8,6 +8,21 @@ export function hasSheetsCredentials(): boolean {
   );
 }
 
+export function getServiceAccountEmail(): string | null {
+  try {
+    if (process.env.GOOGLE_SERVICE_ACCOUNT_JSON) {
+      const parsed = JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT_JSON) as {
+        client_email?: string;
+      };
+      return parsed.client_email?.trim() || null;
+    }
+
+    return process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
 /** @deprecated use hasSheetsCredentials + resolveSpreadsheetId */
 export function isSheetsConfigured(): boolean {
   return hasSheetsCredentials();
