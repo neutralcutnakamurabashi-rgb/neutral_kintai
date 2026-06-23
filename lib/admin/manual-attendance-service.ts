@@ -1,0 +1,192 @@
+import type { SessionUser } from "@/lib/auth/types";
+import { getClosingPeriod } from "@/lib/admin/context";
+import {
+  formatJstDateKey,
+  getJstDayBounds,
+  parseJstDateTime,
+  parseWorkDate,
+} from "@/lib/time/dates";
+import { syncWorkSessionForEmployeeDate } from "@/lib/time/sync-session";
+import { prisma } from "@/lib/prisma";
+
+export type ManualAttendanceInput = {
+  employeeId: string;
+  storeId: string;
+  workDate: string;
+  clockIn: string;
+  clockOut: string;
+};
+
+export type ManualAttendanceResult =
+  | {
+      ok: true;
+      message: string;
+      workHours: string;
+      actualDecimal: number;
+    }
+  | {
+      ok: false;
+      error: string;
+      status: number;
+    };
+
+const TIME_PATTERN = /^\d{2}:\d{2}$/;
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+function isDateInPeriod(
+  workDateKey: string,
+  startDate: Date,
+  endDate: Date,
+): boolean {
+  const startKey = formatJstDateKey(startDate);
+  const endKey = formatJstDateKey(endDate);
+  return workDateKey >= startKey && workDateKey <= endKey;
+}
+
+function formatWorkHours(totalMinutes: number): string {
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return `${hours}:${String(minutes).padStart(2, "0")}`;
+}
+
+export async function createManualAttendance(
+  reviewer: SessionUser,
+  input: ManualAttendanceInput,
+): Promise<ManualAttendanceResult> {
+  if (reviewer.role !== "OWNER") {
+    return {
+      ok: false,
+      error: "勤怠の手動登録はオーナーのみ実行できます",
+      status: 403,
+    };
+  }
+
+  const { employeeId, storeId, workDate, clockIn, clockOut } = input;
+
+  if (!employeeId || !storeId || !workDate || !clockIn || !clockOut) {
+    return { ok: false, error: "入力が不足しています", status: 400 };
+  }
+
+  if (!DATE_PATTERN.test(workDate)) {
+    return { ok: false, error: "日付の形式が正しくありません", status: 400 };
+  }
+
+  if (!TIME_PATTERN.test(clockIn) || !TIME_PATTERN.test(clockOut)) {
+    return { ok: false, error: "時刻は HH:mm 形式で入力してください", status: 400 };
+  }
+
+  const period = await getClosingPeriod();
+  if (!period.id || period.status === "closed") {
+    return {
+      ok: false,
+      error: "確定済みの期間には登録できません",
+      status: 409,
+    };
+  }
+
+  if (!isDateInPeriod(workDate, period.startDate, period.endDate)) {
+    return {
+      ok: false,
+      error: `${period.label}（${formatJstDateKey(period.startDate)} 〜 ${formatJstDateKey(period.endDate)}）の範囲で入力してください`,
+      status: 400,
+    };
+  }
+
+  const clockInAt = parseJstDateTime(workDate, clockIn);
+  const clockOutAt = parseJstDateTime(workDate, clockOut);
+
+  if (clockOutAt <= clockInAt) {
+    return {
+      ok: false,
+      error: "退社時刻は出社時刻より後にしてください",
+      status: 400,
+    };
+  }
+
+  const [employee, store] = await Promise.all([
+    prisma.employee.findUnique({
+      where: { id: employeeId },
+      select: { id: true, fullName: true, isActive: true, role: true },
+    }),
+    prisma.store.findUnique({
+      where: { id: storeId },
+      select: { id: true },
+    }),
+  ]);
+
+  if (!employee || !employee.isActive || employee.role === "OWNER") {
+    return { ok: false, error: "従業員が見つかりません", status: 404 };
+  }
+
+  if (!store) {
+    return { ok: false, error: "店舗が見つかりません", status: 404 };
+  }
+
+  const { start, end } = getJstDayBounds(workDate);
+  const deviceLabel = `manual:${reviewer.userId}`;
+
+  await prisma.$transaction(async (tx) => {
+    await tx.timeEntry.deleteMany({
+      where: {
+        employeeId,
+        recordedAt: { gte: start, lt: end },
+      },
+    });
+
+    await tx.correction.deleteMany({
+      where: {
+        employeeId,
+        workDate: parseWorkDate(workDate),
+      },
+    });
+
+    await tx.timeEntry.createMany({
+      data: [
+        {
+          employeeId,
+          storeId,
+          type: "CLOCK_IN",
+          recordedAt: clockInAt,
+          deviceLabel,
+        },
+        {
+          employeeId,
+          storeId,
+          type: "CLOCK_OUT",
+          recordedAt: clockOutAt,
+          deviceLabel,
+        },
+      ],
+    });
+
+    await tx.auditLog.create({
+      data: {
+        userId: reviewer.userId,
+        actorName: reviewer.displayName,
+        action: "ATTENDANCE_MANUAL",
+        target: `${employee.fullName} / ${workDate}`,
+        detail: `${clockIn}〜${clockOut}`,
+      },
+    });
+  });
+
+  const computed = await syncWorkSessionForEmployeeDate(employeeId, workDate);
+
+  if (!computed?.totalWorkMinutes) {
+    return {
+      ok: false,
+      error: "勤怠の集計に失敗しました",
+      status: 500,
+    };
+  }
+
+  const actualDecimal =
+    Math.round((computed.totalWorkMinutes / 60) * 100) / 100;
+
+  return {
+    ok: true,
+    message: `${employee.fullName} の ${workDate} を登録しました`,
+    workHours: formatWorkHours(computed.totalWorkMinutes),
+    actualDecimal,
+  };
+}

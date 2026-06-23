@@ -38,3 +38,10 @@ export function formatJstDateLabel(dateKey: string): string {
 export function diffMinutes(start: Date, end: Date): number {
   return Math.max(0, Math.floor((end.getTime() - start.getTime()) / 60000));
 }
+
+/** JST の日付キーと HH:mm から UTC Date を生成 */
+export function parseJstDateTime(dateKey: string, time: string): Date {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const [hour, minute] = time.split(":").map(Number);
+  return new Date(Date.UTC(year, month - 1, day, hour - 9, minute, 0));
+}

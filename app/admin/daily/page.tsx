@@ -3,6 +3,8 @@ import {
   getClosingPeriod,
 } from "@/lib/admin/context";
 import {
+  getAdminEmployees,
+  getAdminStores,
   getDailyRecords,
   toGasPreviewRow,
 } from "@/lib/admin/queries";
@@ -11,13 +13,17 @@ import {
   DataTable,
   SectionBlock,
 } from "@/components/layout/admin-shell";
+import { ManualAttendanceForm } from "@/components/admin/manual-attendance-form";
 import { statusLabel, statusVariant } from "@/lib/attendance/status";
 import { Badge } from "@/components/ui/badge";
+import { formatJstDateKey } from "@/lib/time/dates";
 
 export default async function DailyPage() {
   const session = await requireAdminSession();
-  const [period, { records, stores }] = await Promise.all([
-    getClosingPeriod(),
+  const period = await getClosingPeriod();
+  const [employees, stores, { records }] = await Promise.all([
+    getAdminEmployees(session),
+    getAdminStores(session),
     getDailyRecords(session),
   ]);
 
@@ -32,6 +38,18 @@ export default async function DailyPage() {
       periodLabel={period.label}
     >
       <div className="space-y-6">
+        {session.role === "OWNER" && period.status === "open" && (
+          <SectionBlock title="勤怠登録">
+            <ManualAttendanceForm
+              employees={employees.filter((e) => e.role !== "owner")}
+              stores={stores}
+              periodLabel={period.label}
+              periodStart={formatJstDateKey(period.startDate)}
+              periodEnd={formatJstDateKey(period.endDate)}
+            />
+          </SectionBlock>
+        )}
+
         <div className="flex flex-wrap gap-2">
           {stores.map((store) => (
             <Badge key={store.id} variant="outline">
