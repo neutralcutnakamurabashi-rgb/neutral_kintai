@@ -4,13 +4,13 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BarChart3,
   Building2,
   CalendarDays,
   ClipboardCheck,
   FileSpreadsheet,
   History,
   LayoutDashboard,
-  Lock,
   LogOut,
   Users,
 } from "lucide-react";
@@ -29,7 +29,7 @@ const navItems = [
   { href: "/admin", label: "ダッシュボード", icon: LayoutDashboard },
   { href: "/admin/daily", label: "日次勤怠", icon: CalendarDays },
   { href: "/admin/corrections", label: "修正申請", icon: ClipboardCheck },
-  { href: "/admin/monthly", label: "月次確定", icon: Lock },
+  { href: "/admin/monthly", label: "月次集計", icon: BarChart3 },
   { href: "/admin/pl", label: "PL用出力", icon: FileSpreadsheet },
   { href: "/admin/employees", label: "従業員", icon: Users },
   { href: "/admin/stores", label: "店舗", icon: Building2 },
