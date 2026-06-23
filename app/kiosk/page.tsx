@@ -24,6 +24,7 @@ import {
   calcWorkMinutes,
 } from "@/lib/corrections";
 import { formatKioskDate, formatPunchTime } from "@/lib/kiosk/labels";
+import type { KioskTodayLog } from "@/lib/kiosk/today-log";
 import type {
   KioskBootstrap,
   KioskEmployee,
@@ -32,6 +33,7 @@ import type {
 } from "@/lib/kiosk/types";
 import { TimeAdjuster, ValueDiff } from "@/components/kiosk/correction-inputs";
 import { ReasonSelect } from "@/components/kiosk/reason-select";
+import { TodayPunchLog } from "@/components/kiosk/today-punch-log";
 import type { CorrectionContext } from "@/lib/corrections/types";
 import { cn } from "@/lib/utils";
 
@@ -84,6 +86,8 @@ export default function KioskPage() {
   } | null>(null);
   const [verifyingPin, setVerifyingPin] = useState(false);
   const [punching, setPunching] = useState(false);
+  const [todayLog, setTodayLog] = useState<KioskTodayLog | null>(null);
+  const [todayLogLoading, setTodayLogLoading] = useState(false);
   const [now, setNow] = useState(() => formatPunchTime(new Date()));
   const [todayLabel, setTodayLabel] = useState(() => formatKioskDate(new Date()));
 
@@ -151,6 +155,28 @@ export default function KioskPage() {
     setCorrectionField("clock_out");
     setCorrectedMinutes(17 * 60);
     setCorrectionContext(null);
+    setTodayLog(null);
+  }
+
+  async function fetchTodayLog(employeeId: string, pinValue: string) {
+    setTodayLogLoading(true);
+    try {
+      const res = await fetch("/api/kiosk/today-log", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ employeeId, pin: pinValue }),
+      });
+      const data = (await res.json()) as KioskTodayLog | { error?: string };
+      if (res.ok && "entries" in data) {
+        setTodayLog(data);
+      } else {
+        setTodayLog(null);
+      }
+    } catch {
+      setTodayLog(null);
+    } finally {
+      setTodayLogLoading(false);
+    }
   }
 
   async function openCorrection() {
@@ -299,6 +325,7 @@ export default function KioskPage() {
       const data = (await res.json()) as { ok?: boolean };
       if (data.ok) {
         setScreen("actions");
+        void fetchTodayLog(selectedEmployee.id, pinValue);
       } else {
         showToast(selectedEmployee.name, "PINが正しくありません");
         setPin("");
@@ -334,11 +361,11 @@ export default function KioskPage() {
       };
 
       if (data.ok && data.displayTime && data.actionLabel) {
+        await fetchTodayLog(selectedEmployee.id, pin);
         showToast(
           `${selectedEmployee.name}さん`,
-          `${data.displayTime}に${data.actionLabel}打刻しました`,
+          `${data.displayTime}に${data.actionLabel}を記録しました`,
         );
-        setTimeout(resetToEmployees, 2200);
       } else {
         showToast(selectedEmployee.name, data.error ?? "打刻に失敗しました");
       }
@@ -375,11 +402,11 @@ export default function KioskPage() {
       };
 
       if (data.ok && data.displayTime) {
+        await fetchTodayLog(selectedEmployee.id, pin);
         showToast(
           `${selectedEmployee.name}さん`,
-          `${data.displayTime}に${targetStore.name}へ移動開始しました`,
+          `${data.displayTime}に${targetStore.name}へ移動開始を記録しました`,
         );
-        setTimeout(resetToEmployees, 2200);
       } else {
         showToast(selectedEmployee.name, data.error ?? "打刻に失敗しました");
       }
@@ -514,15 +541,19 @@ export default function KioskPage() {
         )}
 
         {screen === "actions" && selectedEmployee && (
-          <div className="mx-auto flex w-full max-w-lg flex-1 flex-col items-center justify-center">
-            <p className="mb-2 text-sm text-muted-foreground">
+          <div className="mx-auto flex w-full max-w-lg flex-1 flex-col">
+            <p className="mb-2 text-center text-sm text-muted-foreground">
               {selectedEmployee.fullName}
             </p>
+
+            <TodayPunchLog log={todayLog} loading={todayLogLoading} />
+
+            <div className="mt-6 flex flex-1 flex-col items-center justify-center">
             <p className="mb-1 text-4xl font-light text-foreground tabular-nums">
               {now}
             </p>
-            <p className="mb-8 text-xs text-muted-foreground">現在時刻</p>
-            <h2 className="mb-6 text-xl font-semibold">打刻を選択</h2>
+            <p className="mb-6 text-xs text-muted-foreground">現在時刻</p>
+            <h2 className="mb-4 text-xl font-semibold">打刻を選択</h2>
             <div className="grid w-full grid-cols-2 gap-3">
               <ActionButton
                 icon={LogIn}
@@ -580,10 +611,19 @@ export default function KioskPage() {
             <button
               type="button"
               onClick={resetToEmployees}
-              className="mt-8 text-sm text-muted-foreground hover:text-foreground"
+              className="mt-6 w-full rounded-xl border border-border bg-card py-3 text-sm font-medium text-foreground hover:bg-muted"
+            >
+              完了（名前選択に戻る）
+            </button>
+
+            <button
+              type="button"
+              onClick={resetToEmployees}
+              className="mt-3 text-sm text-muted-foreground hover:text-foreground"
             >
               キャンセル
             </button>
+            </div>
           </div>
         )}
 
