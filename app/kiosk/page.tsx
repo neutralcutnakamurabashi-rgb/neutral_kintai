@@ -159,12 +159,17 @@ export default function KioskPage() {
   }
 
   async function fetchTodayLog(employeeId: string, pinValue: string) {
+    if (!currentStoreId) return;
     setTodayLogLoading(true);
     try {
       const res = await fetch("/api/kiosk/today-log", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ employeeId, pin: pinValue }),
+        body: JSON.stringify({
+          employeeId,
+          pin: pinValue,
+          storeId: currentStoreId,
+        }),
       });
       const data = (await res.json()) as KioskTodayLog | { error?: string };
       if (res.ok && "entries" in data) {
@@ -177,6 +182,12 @@ export default function KioskPage() {
     } finally {
       setTodayLogLoading(false);
     }
+  }
+
+  const allowedPunchTypes = todayLog?.allowedPunchTypes ?? [];
+
+  function isPunchAllowed(type: KioskPunchType): boolean {
+    return allowedPunchTypes.includes(type);
   }
 
   async function openCorrection() {
@@ -559,28 +570,28 @@ export default function KioskPage() {
                 icon={LogIn}
                 label="出勤"
                 tone="emerald"
-                disabled={punching}
+                disabled={punching || !isPunchAllowed("CLOCK_IN")}
                 onClick={() => void handlePunch("CLOCK_IN")}
               />
               <ActionButton
                 icon={LogOut}
                 label="退勤"
                 tone="rose"
-                disabled={punching}
+                disabled={punching || !isPunchAllowed("CLOCK_OUT")}
                 onClick={() => void handlePunch("CLOCK_OUT")}
               />
               <ActionButton
                 icon={Coffee}
                 label="休憩開始"
                 tone="amber"
-                disabled={punching}
+                disabled={punching || !isPunchAllowed("BREAK_START")}
                 onClick={() => void handlePunch("BREAK_START")}
               />
               <ActionButton
                 icon={Coffee}
                 label="休憩終了"
                 tone="amber"
-                disabled={punching}
+                disabled={punching || !isPunchAllowed("BREAK_END")}
                 onClick={() => void handlePunch("BREAK_END")}
               />
               <ActionButton
@@ -588,7 +599,7 @@ export default function KioskPage() {
                 label="店舗移動"
                 tone="sky"
                 className="col-span-2"
-                disabled={punching}
+                disabled={punching || !isPunchAllowed("STORE_MOVE")}
                 onClick={() => setScreen("move-store")}
               />
             </div>

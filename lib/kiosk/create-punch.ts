@@ -3,6 +3,11 @@ import type { TimeEntryType } from "@prisma/client";
 import { verifyPin } from "@/lib/auth/password";
 import type { KioskPunchType } from "@/lib/kiosk/types";
 import { formatPunchTime, punchActionLabels } from "@/lib/kiosk/labels";
+import { loadTodayTimeEntries } from "@/lib/kiosk/load-today-entries";
+import {
+  buildPunchContext,
+  validatePunch,
+} from "@/lib/kiosk/punch-rules";
 import { prisma } from "@/lib/prisma";
 import { syncWorkSessionAfterPunch } from "@/lib/time/sync-session";
 
@@ -111,6 +116,17 @@ export async function createKioskPunch(
     if (!destination) {
       return { ok: false, error: "移動先店舗が見つかりません", status: 404 };
     }
+  }
+
+  const todayEntries = await loadTodayTimeEntries(employeeId);
+  const punchContext = buildPunchContext(todayEntries);
+  const punchValidation = validatePunch(punchContext, type, {
+    storeId,
+    moveToStoreId,
+  });
+
+  if (!punchValidation.ok) {
+    return { ok: false, error: punchValidation.error, status: 409 };
   }
 
   const recordedAt = new Date();

@@ -5,6 +5,11 @@ import { statusLabel } from "@/lib/attendance/status";
 import { verifyPin } from "@/lib/auth/password";
 import { formatPunchTime, punchActionLabels } from "@/lib/kiosk/labels";
 import type { KioskPunchType } from "@/lib/kiosk/types";
+import { loadTodayTimeEntries } from "@/lib/kiosk/load-today-entries";
+import {
+  buildPunchContext,
+  getAllowedPunchTypes,
+} from "@/lib/kiosk/punch-rules";
 import {
   formatJstDateKey,
   formatJstDateLabel,
@@ -25,6 +30,7 @@ export type KioskTodayLog = {
   status: AttendanceStatus;
   statusLabel: string;
   entries: KioskTodayLogEntry[];
+  allowedPunchTypes: KioskPunchType[];
   alert?: string;
 };
 
@@ -64,9 +70,14 @@ function buildAlert(status: AttendanceStatus): string | undefined {
 export async function getKioskTodayLog(
   employeeId: string,
   pin: string,
+  storeId: string,
 ): Promise<KioskTodayLogResult> {
   if (!employeeId || !pin || !/^\d{4}$/.test(pin)) {
     return { ok: false, error: "入力が正しくありません", status: 400 };
+  }
+
+  if (!storeId) {
+    return { ok: false, error: "店舗が指定されていません", status: 400 };
   }
 
   const employee = await prisma.employee.findUnique({
@@ -91,7 +102,7 @@ export async function getKioskTodayLog(
   const workDateKey = formatJstDateKey(new Date());
   const { start, end } = getJstDayBounds(workDateKey);
 
-  const [entries, stores, computed] = await Promise.all([
+  const [entries, stores, computed, rawEntries] = await Promise.all([
     prisma.timeEntry.findMany({
       where: {
         employeeId,
@@ -102,7 +113,11 @@ export async function getKioskTodayLog(
     }),
     prisma.store.findMany({ select: { id: true, name: true } }),
     buildEffectiveWorkSession(employeeId, workDateKey),
+    loadTodayTimeEntries(employeeId, workDateKey),
   ]);
+
+  const punchContext = buildPunchContext(rawEntries);
+  const allowedPunchTypes = getAllowedPunchTypes(punchContext, { storeId });
 
   const storeNames = new Map(stores.map((store) => [store.id, store.name]));
 
@@ -136,6 +151,7 @@ export async function getKioskTodayLog(
       status,
       statusLabel: statusLabel(status),
       entries: logEntries,
+      allowedPunchTypes,
       alert: buildAlert(status),
     },
   };

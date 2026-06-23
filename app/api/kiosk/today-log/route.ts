@@ -7,11 +7,13 @@ export async function POST(request: Request) {
     const body = (await request.json()) as {
       employeeId?: string;
       pin?: string;
+      storeId?: string;
     };
 
     const result = await getKioskTodayLog(
       body.employeeId?.trim() ?? "",
       body.pin ?? "",
+      body.storeId?.trim() ?? "",
     );
 
     if (!result.ok) {
