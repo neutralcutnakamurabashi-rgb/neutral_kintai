@@ -3,29 +3,28 @@ import {
   getClosingPeriod,
 } from "@/lib/admin/context";
 import {
-  getEmployeeDailyPreview,
+  getMonthlyDailyRecordsByEmployee,
   getMonthlySummaries,
 } from "@/lib/admin/queries";
 import {
   AdminShell,
-  DataTable,
   SectionBlock,
   StatCard,
 } from "@/components/layout/admin-shell";
 import { MonthlyCloseButton } from "@/components/admin/monthly-close-button";
 import { MonthlyGasSyncButton } from "@/components/admin/monthly-gas-sync-button";
 import { MonthlySpreadsheetForm } from "@/components/admin/monthly-spreadsheet-form";
-import { Badge } from "@/components/ui/badge";
+import { MonthlySummariesTable } from "@/components/admin/monthly-summaries-table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { prisma } from "@/lib/prisma";
 
 export default async function MonthlyPage() {
   const session = await requireAdminSession();
   const period = await getClosingPeriod();
-  const summaries = await getMonthlySummaries(session);
-  const preview = summaries[0]
-    ? await getEmployeeDailyPreview(session, summaries[0].employeeId)
-    : null;
+  const [summaries, dailyByEmployee] = await Promise.all([
+    getMonthlySummaries(session),
+    getMonthlyDailyRecordsByEmployee(session),
+  ]);
   const lastClosedPeriod = await prisma.monthlyClose.findFirst({
     where: { status: "CLOSED" },
     orderBy: { endDate: "desc" },
@@ -100,79 +99,15 @@ export default async function MonthlyPage() {
           )}
 
         <SectionBlock title="従業員別月次集計">
-          <DataTable
-            headers={[
-              "従業員",
-              "雇用",
-              "勤務日数",
-              "総労働",
-              "時間内",
-              "時間外",
-              "有給",
-              "時給",
-              "GAS",
-            ]}
-            rows={
-              summaries.length > 0
-                ? summaries.map((summary) => [
-                    summary.employeeName,
-                    summary.employmentType === "hourly" ? "時給" : "月給",
-                    `${summary.workingDays}日`,
-                    `${summary.totalHours}h`,
-                    `${summary.regularHours}h`,
-                    `${summary.overtimeHours}h`,
-                    summary.paidLeaveDays > 0
-                      ? `${summary.paidLeaveDays}日`
-                      : "—",
-                    summary.hourlyRate
-                      ? `¥${summary.hourlyRate.toLocaleString()}`
-                      : "—",
-                    <Badge
-                      key={summary.employeeId}
-                      variant={summary.gasSynced ? "success" : "outline"}
-                    >
-                      {summary.gasSynced ? "連携済" : "未連携"}
-                    </Badge>,
-                  ])
-                : [["（データなし）", "—", "—", "—", "—", "—", "—", "—", "—"]]
-            }
+          <p className="mb-3 text-xs text-muted-foreground">
+            従業員名をクリックすると、その人の1ヶ月分の出退勤一覧を表示します。
+          </p>
+          <MonthlySummariesTable
+            summaries={summaries}
+            dailyByEmployee={dailyByEmployee}
+            periodLabel={period.label}
           />
         </SectionBlock>
-
-        {preview && (
-          <SectionBlock title={`${preview.employeeName} — GASシート出力イメージ`}>
-            <div className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
-              <div className="border-b bg-muted/30 px-4 py-3 text-sm">
-                <span className="font-semibold">{preview.employeeName}</span>
-                <span className="ml-4 text-muted-foreground">直近の勤務日</span>
-              </div>
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="border-b text-muted-foreground">
-                    <th className="px-3 py-2 text-left">日付</th>
-                    <th className="px-3 py-2 text-left">出社</th>
-                    <th className="px-3 py-2 text-left">休憩</th>
-                    <th className="px-3 py-2 text-left">退社</th>
-                    <th className="px-3 py-2 text-left">労働</th>
-                    <th className="px-3 py-2 text-left">実働</th>
-                  </tr>
-                </thead>
-                <tbody className="tabular-nums">
-                  {preview.rows.map((row) => (
-                    <tr key={row.id} className="border-b border-border/50">
-                      <td className="px-3 py-1.5">{row.dateLabel}</td>
-                      <td className="px-3 py-1.5">{row.clockIn ?? "—"}</td>
-                      <td className="px-3 py-1.5">{row.breakTime ?? "—"}</td>
-                      <td className="px-3 py-1.5">{row.clockOut ?? "—"}</td>
-                      <td className="px-3 py-1.5">{row.workHours ?? "—"}</td>
-                      <td className="px-3 py-1.5">{row.actualDecimal ?? "—"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </SectionBlock>
-        )}
       </div>
     </AdminShell>
   );

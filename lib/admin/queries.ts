@@ -469,12 +469,41 @@ export async function getEmployeeDailyPreview(
   session: SessionUser,
   employeeId: string,
 ): Promise<{ employeeName: string; rows: DailyRecord[] } | null> {
-  const { records } = await getDailyRecords(session);
-  const rows = records.filter((record) => record.employeeId === employeeId);
+  const rows = await getEmployeeMonthlyDailyRecords(session, employeeId);
   if (rows.length === 0) return null;
 
   return {
     employeeName: rows[0].employeeName,
     rows: rows.slice(0, 8),
   };
+}
+
+export async function getEmployeeMonthlyDailyRecords(
+  session: SessionUser,
+  employeeId: string,
+): Promise<DailyRecord[]> {
+  const { records } = await getDailyRecords(session);
+  return records
+    .filter((record) => record.employeeId === employeeId)
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export async function getMonthlyDailyRecordsByEmployee(
+  session: SessionUser,
+): Promise<Record<string, DailyRecord[]>> {
+  const { records } = await getDailyRecords(session);
+  const map: Record<string, DailyRecord[]> = {};
+
+  for (const record of records) {
+    if (!map[record.employeeId]) {
+      map[record.employeeId] = [];
+    }
+    map[record.employeeId].push(record);
+  }
+
+  for (const rows of Object.values(map)) {
+    rows.sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  return map;
 }
