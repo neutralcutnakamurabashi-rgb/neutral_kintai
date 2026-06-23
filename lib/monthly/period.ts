@@ -1,14 +1,18 @@
 import { formatJstDateKey } from "@/lib/time/dates";
 
 export function buildPeriodLabel(startDate: Date, endDate: Date): string {
-  const startMonth = startDate.toLocaleDateString("ja-JP", {
-    timeZone: "Asia/Tokyo",
-    month: "numeric",
-  });
-  const endMonth = endDate.toLocaleDateString("ja-JP", {
-    timeZone: "Asia/Tokyo",
-    month: "numeric",
-  });
+  const startMonth = Number(
+    startDate.toLocaleDateString("ja-JP", {
+      timeZone: "Asia/Tokyo",
+      month: "numeric",
+    }),
+  );
+  const endMonth = Number(
+    endDate.toLocaleDateString("ja-JP", {
+      timeZone: "Asia/Tokyo",
+      month: "numeric",
+    }),
+  );
   const year = startDate.toLocaleDateString("ja-JP", {
     timeZone: "Asia/Tokyo",
     year: "numeric",
