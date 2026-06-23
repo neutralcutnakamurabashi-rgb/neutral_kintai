@@ -1,23 +1,22 @@
-import { formatJstDateKey } from "@/lib/time/dates";
+import { formatJstDateKey, parseWorkDate } from "@/lib/time/dates";
 
-export function buildPeriodLabel(startDate: Date, endDate: Date): string {
-  const startMonth = Number(
-    startDate.toLocaleDateString("ja-JP", {
-      timeZone: "Asia/Tokyo",
-      month: "numeric",
-    }),
-  );
-  const endMonth = Number(
-    endDate.toLocaleDateString("ja-JP", {
-      timeZone: "Asia/Tokyo",
-      month: "numeric",
-    }),
-  );
-  const year = startDate.toLocaleDateString("ja-JP", {
+function getJstYearMonth(date: Date): { year: number; month: number } {
+  const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: "Asia/Tokyo",
     year: "numeric",
-  });
-  return `${year}年${startMonth}-${endMonth}月`;
+    month: "numeric",
+  }).formatToParts(date);
+
+  return {
+    year: Number(parts.find((part) => part.type === "year")?.value),
+    month: Number(parts.find((part) => part.type === "month")?.value),
+  };
+}
+
+export function buildPeriodLabel(startDate: Date, endDate: Date): string {
+  const start = getJstYearMonth(startDate);
+  const end = getJstYearMonth(endDate);
+  return `${start.year}年${start.month}-${end.month}月`;
 }
 
 export function nextClosingPeriod(currentEndDate: Date): {
@@ -25,12 +24,24 @@ export function nextClosingPeriod(currentEndDate: Date): {
   endDate: Date;
   label: string;
 } {
-  const startDate = new Date(currentEndDate);
-  startDate.setDate(startDate.getDate() + 1);
+  const endKey = formatJstDateKey(currentEndDate);
+  const [year, month, day] = endKey.split("-").map(Number);
 
-  const endDate = new Date(startDate);
-  endDate.setMonth(endDate.getMonth() + 1);
-  endDate.setDate(20);
+  const startDate = parseWorkDate(
+    formatJstDateKey(new Date(Date.UTC(year, month - 1, day + 1))),
+  );
+
+  const { year: startYear, month: startMonth } = getJstYearMonth(startDate);
+  let endMonth = startMonth + 1;
+  let endYear = startYear;
+  if (endMonth > 12) {
+    endMonth = 1;
+    endYear += 1;
+  }
+
+  const endDate = parseWorkDate(
+    `${endYear}-${String(endMonth).padStart(2, "0")}-20`,
+  );
 
   return {
     startDate,
