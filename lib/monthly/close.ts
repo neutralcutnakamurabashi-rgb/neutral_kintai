@@ -6,16 +6,23 @@ import {
   aggregateStoreSummaries,
 } from "@/lib/monthly/aggregate";
 import { buildEmployeeGasRows } from "@/lib/monthly/gas-rows";
-import { exportGasSheets, formatGasExportDetail } from "@/lib/sheets/gas-export";
+import {
+  evaluateGasExport,
+  exportGasSheets,
+  formatGasExportDetail,
+} from "@/lib/sheets/gas-export";
 import { hasSheetsCredentials, resolveSpreadsheetId } from "@/lib/sheets/client";
 import { nextClosingPeriod } from "@/lib/monthly/period";
 import { prisma } from "@/lib/prisma";
+
+export type GasSyncStatus = "success" | "skipped" | "failed" | "partial";
 
 export type CloseMonthlyResult =
   | {
       ok: true;
       message: string;
       gasSynced: boolean;
+      gasStatus: GasSyncStatus;
       gasDetail?: string;
     }
   | {
@@ -87,7 +94,21 @@ export async function closeMonthlyPeriod(
     })),
   );
 
-  await prisma.$transaction(async (tx) => {
+  try {
+    await prisma.$transaction(async (tx) => {
+    const closed = await tx.monthlyClose.updateMany({
+      where: { id: period.id, status: "OPEN" },
+      data: {
+        status: "CLOSED",
+        closedAt: new Date(),
+        closedById: reviewer.userId,
+      },
+    });
+
+    if (closed.count === 0) {
+      throw new Error("この期間はすでに確定済みです");
+    }
+
     await tx.monthlySummary.deleteMany({
       where: { monthlyCloseId: period.id },
     });
@@ -121,15 +142,6 @@ export async function closeMonthlyPeriod(
       });
     }
 
-    await tx.monthlyClose.update({
-      where: { id: period.id },
-      data: {
-        status: "CLOSED",
-        closedAt: new Date(),
-        closedById: reviewer.userId,
-      },
-    });
-
     await tx.auditLog.create({
       data: {
         userId: reviewer.userId,
@@ -159,9 +171,17 @@ export async function closeMonthlyPeriod(
         status: "OPEN",
       },
     });
-  });
+    });
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "月次確定に失敗しました",
+      status: 409,
+    };
+  }
 
   let gasSynced = false;
+  let gasStatus: GasSyncStatus = "skipped";
   let gasDetail = "Sheets 認証未設定のためスキップしました";
 
   if (!hasSheetsCredentials()) {
@@ -172,24 +192,35 @@ export async function closeMonthlyPeriod(
     try {
       const spreadsheetId = resolveSpreadsheetId(period.gasSpreadsheetId);
       const exportResult = await exportGasSheets(gasRowsByEmployee, spreadsheetId);
-      await prisma.monthlyClose.update({
-        where: { id: period.id },
-        data: { gasSyncedAt: new Date() },
-      });
-
-      gasSynced = exportResult.syncedEmployees.length > 0;
+      const outcome = evaluateGasExport(gasRowsByEmployee, exportResult);
       gasDetail = formatGasExportDetail(exportResult);
 
-      await prisma.auditLog.create({
-        data: {
-          userId: reviewer.userId,
-          actorName: reviewer.displayName,
-          action: "GAS_SYNCED",
-          target: period.label,
-          detail: gasDetail,
-        },
-      });
+      if (outcome === "success") {
+        await prisma.monthlyClose.update({
+          where: { id: period.id },
+          data: { gasSyncedAt: new Date() },
+        });
+        gasSynced = true;
+        gasStatus = "success";
+
+        await prisma.auditLog.create({
+          data: {
+            userId: reviewer.userId,
+            actorName: reviewer.displayName,
+            action: "GAS_SYNCED",
+            target: period.label,
+            detail: gasDetail,
+          },
+        });
+      } else if (outcome === "no_targets") {
+        gasStatus = "skipped";
+        gasDetail = `${gasDetail}（書き込み対象の勤務データがありません）`;
+      } else {
+        gasStatus = "partial";
+        gasDetail = `${gasDetail}（一部のみ書き込み — GAS再連携が必要です）`;
+      }
     } catch (error) {
+      gasStatus = "failed";
       gasDetail =
         error instanceof Error
           ? `GAS連携失敗: ${error.message}`
@@ -201,6 +232,7 @@ export async function closeMonthlyPeriod(
     ok: true,
     message: `${period.label} を確定しました`,
     gasSynced,
+    gasStatus,
     gasDetail,
   };
 }

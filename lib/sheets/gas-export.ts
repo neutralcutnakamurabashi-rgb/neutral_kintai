@@ -65,6 +65,27 @@ export type GasExportResult = {
   skippedNoRows: string[];
 };
 
+export type GasExportOutcome = "success" | "partial" | "no_targets";
+
+export function evaluateGasExport(
+  employees: Array<{
+    fullName: string;
+    gasSheetName: string | null;
+    rows: GasSheetRow[];
+  }>,
+  result: GasExportResult,
+): GasExportOutcome {
+  const targets = employees.filter(
+    (employee) => employee.gasSheetName && employee.rows.length > 0,
+  );
+  if (targets.length === 0) return "no_targets";
+
+  const allSynced = targets.every((employee) =>
+    result.syncedEmployees.includes(employee.fullName),
+  );
+  return allSynced ? "success" : "partial";
+}
+
 function formatGasExportDetail(result: GasExportResult): string {
   let detail = `GAS連携: ${result.syncedEmployees.length}名`;
   if (result.skippedNoSheetName.length > 0) {

@@ -110,7 +110,7 @@ export function AdminShell({
             href="/"
             className="mt-2 block text-center text-[11px] text-muted-foreground hover:text-foreground"
           >
-            モック一覧に戻る
+            画面一覧
           </Link>
         </div>
       </aside>

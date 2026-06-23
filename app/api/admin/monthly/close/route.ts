@@ -22,6 +22,7 @@ export async function POST() {
   return NextResponse.json({
     message: result.message,
     gasSynced: result.gasSynced,
+    gasStatus: result.gasStatus,
     gasDetail: result.gasDetail,
   });
 }

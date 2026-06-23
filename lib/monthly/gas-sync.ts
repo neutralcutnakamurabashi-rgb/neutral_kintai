@@ -2,6 +2,7 @@ import type { SessionUser } from "@/lib/auth/types";
 import type { ClosingPeriod } from "@/lib/admin/context";
 import { buildEmployeeGasRows } from "@/lib/monthly/gas-rows";
 import {
+  evaluateGasExport,
   exportGasSheets,
   formatGasExportDetail,
 } from "@/lib/sheets/gas-export";
@@ -112,10 +113,21 @@ export async function resyncGasForClosedPeriod(
       spreadsheetId,
     );
 
-    if (exportResult.syncedEmployees.length === 0) {
+    const outcome = evaluateGasExport(gasRowsByEmployee, exportResult);
+    const gasDetail = formatGasExportDetail(exportResult);
+
+    if (outcome === "no_targets") {
       return {
         ok: false,
-        error: `${period.periodLabel}: 書き込める従業員がいません。${formatGasExportDetail(exportResult)}`,
+        error: `${period.periodLabel}: 書き込める従業員がいません。${gasDetail}`,
+        status: 409,
+      };
+    }
+
+    if (outcome !== "success") {
+      return {
+        ok: false,
+        error: `${period.periodLabel}: 一部の従業員のみ書き込みました。${gasDetail}`,
         status: 409,
       };
     }
@@ -124,8 +136,6 @@ export async function resyncGasForClosedPeriod(
       where: { id: period.id },
       data: { gasSyncedAt: new Date() },
     });
-
-    const gasDetail = formatGasExportDetail(exportResult);
 
     await prisma.auditLog.create({
       data: {

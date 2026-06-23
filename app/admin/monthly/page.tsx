@@ -4,14 +4,17 @@ import {
 } from "@/lib/admin/context";
 import {
   getAdminStores,
+  getGlobalPendingCorrectionCount,
   getMonthlyDailyRecordsByEmployee,
   getMonthlySummaries,
+  getPendingCorrectionCount,
 } from "@/lib/admin/queries";
 import {
   AdminShell,
   SectionBlock,
   StatCard,
 } from "@/components/layout/admin-shell";
+import { MonthlyCloseAlerts } from "@/components/admin/monthly-close-alerts";
 import { MonthlyCloseButton } from "@/components/admin/monthly-close-button";
 import { MonthlyGasSyncButton } from "@/components/admin/monthly-gas-sync-button";
 import { MonthlySpreadsheetForm } from "@/components/admin/monthly-spreadsheet-form";
@@ -24,11 +27,15 @@ export default async function MonthlyPage() {
   const session = await requireAdminSession();
   const period = await getClosingPeriod();
   const serviceAccountEmail = getServiceAccountEmail();
-  const [summaries, dailyByEmployee, stores] = await Promise.all([
-    getMonthlySummaries(session),
-    getMonthlyDailyRecordsByEmployee(session),
-    getAdminStores(session),
-  ]);
+  const [summaries, dailyByEmployee, stores, pendingCorrections, pendingCorrectionsGlobal] =
+    await Promise.all([
+      getMonthlySummaries(session),
+      getMonthlyDailyRecordsByEmployee(session),
+      getAdminStores(session),
+      getPendingCorrectionCount(session),
+      getGlobalPendingCorrectionCount(),
+    ]);
+  const hasSpreadsheetUrl = !!period.gasSpreadsheetId;
   const lastClosedPeriod = await prisma.monthlyClose.findFirst({
     where: { status: "CLOSED" },
     orderBy: { endDate: "desc" },
@@ -45,6 +52,11 @@ export default async function MonthlyPage() {
           <MonthlyCloseButton
             disabled={period.status === "closed" || !period.id}
             isOwner={session.role === "OWNER"}
+            periodLabel={period.label}
+            periodStart={period.start}
+            periodEnd={period.end}
+            hasSpreadsheetUrl={hasSpreadsheetUrl}
+            pendingCorrectionsGlobal={pendingCorrectionsGlobal}
           />
           {lastClosedPeriod && (
             <MonthlyGasSyncButton
@@ -65,6 +77,14 @@ export default async function MonthlyPage() {
             sub="確定後のみSheets API書き込み"
           />
         </div>
+
+        <MonthlyCloseAlerts
+          pendingCorrections={pendingCorrections}
+          pendingCorrectionsGlobal={pendingCorrectionsGlobal}
+          isOwner={session.role === "OWNER"}
+          hasSpreadsheetUrl={hasSpreadsheetUrl}
+          periodOpen={period.status === "open"}
+        />
 
         <Card className="border-primary/20 bg-primary/5 py-4">
           <CardHeader>

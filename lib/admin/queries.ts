@@ -251,6 +251,23 @@ export function toGasPreviewRow(record: DailyRecord): GasPreviewRow {
   };
 }
 
+export async function getPendingCorrectionCount(
+  session: SessionUser,
+): Promise<number> {
+  return prisma.correction.count({
+    where: {
+      status: "PENDING",
+      ...correctionWhereForSession(session),
+    },
+  });
+}
+
+export async function getGlobalPendingCorrectionCount(): Promise<number> {
+  return prisma.correction.count({
+    where: { status: "PENDING" },
+  });
+}
+
 export async function getMonthlySummaries(
   session: SessionUser,
 ): Promise<MonthlyEmployeeSummary[]> {
@@ -258,6 +275,14 @@ export async function getMonthlySummaries(
   const employees = await getAdminEmployees(session);
 
   const summaries: MonthlyEmployeeSummary[] = [];
+
+  const periodGasSynced =
+    period.status === "closed" && period.id
+      ? !!(await prisma.monthlyClose.findUnique({
+          where: { id: period.id },
+          select: { gasSyncedAt: true },
+        }))?.gasSyncedAt
+      : null;
 
   for (const employee of employees) {
     let workingDays = 0;
@@ -290,14 +315,7 @@ export async function getMonthlySummaries(
       },
     });
 
-    const gasSynced = period.id
-      ? !!(await prisma.monthlySummary.findFirst({
-          where: {
-            employeeId: employee.id,
-            monthlyCloseId: period.id,
-          },
-        }))
-      : false;
+    const gasSynced = periodGasSynced;
 
     summaries.push({
       employeeId: employee.id,
@@ -310,7 +328,7 @@ export async function getMonthlySummaries(
       overtimeHours: Math.round((overtimeMinutes / 60) * 10) / 10,
       paidLeaveDays,
       hourlyRate: employee.hourlyRate,
-      gasSynced: period.status === "closed" && gasSynced,
+      gasSynced,
     });
   }
 

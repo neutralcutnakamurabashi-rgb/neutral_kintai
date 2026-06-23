@@ -142,11 +142,13 @@ export function MonthlySummariesTable({
                           : "—"}
                       </td>
                       <td className="px-4 py-2.5">
-                        <Badge
-                          variant={summary.gasSynced ? "success" : "outline"}
-                        >
-                          {summary.gasSynced ? "連携済" : "未連携"}
-                        </Badge>
+                        {summary.gasSynced === null ? (
+                          <Badge variant="outline">未確定</Badge>
+                        ) : summary.gasSynced ? (
+                          <Badge variant="success">連携済</Badge>
+                        ) : (
+                          <Badge variant="warning">未連携</Badge>
+                        )}
                       </td>
                     </tr>
                   );
