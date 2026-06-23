@@ -302,6 +302,7 @@ export async function getMonthlySummaries(
     summaries.push({
       employeeId: employee.id,
       employeeName: employee.fullName,
+      homeStoreId: employee.homeStoreId,
       employmentType: employee.employmentType,
       workingDays,
       totalHours: Math.round((totalMinutes / 60) * 10) / 10,

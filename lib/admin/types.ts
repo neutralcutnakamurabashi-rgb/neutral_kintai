@@ -70,6 +70,7 @@ export type GasPreviewRow = {
 export type MonthlyEmployeeSummary = {
   employeeId: string;
   employeeName: string;
+  homeStoreId: string;
   employmentType: "hourly" | "monthly";
   workingDays: number;
   totalHours: number;

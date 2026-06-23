@@ -2,31 +2,68 @@
 
 import { useState } from "react";
 
+import { ManualAttendanceEditor } from "@/components/admin/manual-attendance-editor";
 import { SectionBlock } from "@/components/layout/admin-shell";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { statusLabel, statusVariant } from "@/lib/attendance/status";
-import type { DailyRecord, MonthlyEmployeeSummary } from "@/lib/admin/types";
+import type { AdminStore, DailyRecord, MonthlyEmployeeSummary } from "@/lib/admin/types";
 import { cn } from "@/lib/utils";
+
+type EditMode =
+  | { kind: "edit"; row: DailyRecord }
+  | { kind: "add" }
+  | null;
 
 export function MonthlySummariesTable({
   summaries,
   dailyByEmployee,
   periodLabel,
+  periodStart,
+  periodEnd,
+  stores,
+  isOwner,
+  periodOpen,
 }: {
   summaries: MonthlyEmployeeSummary[];
   dailyByEmployee: Record<string, DailyRecord[]>;
   periodLabel: string;
+  periodStart: string;
+  periodEnd: string;
+  stores: AdminStore[];
+  isOwner: boolean;
+  periodOpen: boolean;
 }) {
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string | null>(
     summaries[0]?.employeeId ?? null,
   );
+  const [editMode, setEditMode] = useState<EditMode>(null);
 
+  const canEdit = isOwner && periodOpen;
   const selectedSummary = summaries.find(
     (summary) => summary.employeeId === selectedEmployeeId,
   );
   const selectedRows = selectedEmployeeId
     ? (dailyByEmployee[selectedEmployeeId] ?? [])
     : [];
+
+  function selectEmployee(employeeId: string) {
+    setSelectedEmployeeId(employeeId);
+    setEditMode(null);
+  }
+
+  const detailHeaders = [
+    "日付",
+    "出社",
+    "休憩",
+    "退社",
+    "労働",
+    "時間内",
+    "時間外",
+    "実働",
+    "状態",
+    ...(canEdit ? ["操作"] : []),
+  ];
 
   return (
     <div className="space-y-6">
@@ -70,9 +107,7 @@ export function MonthlySummariesTable({
                       <td className="px-4 py-2.5">
                         <button
                           type="button"
-                          onClick={() =>
-                            setSelectedEmployeeId(summary.employeeId)
-                          }
+                          onClick={() => selectEmployee(summary.employeeId)}
                           className={cn(
                             "rounded-md px-1 py-0.5 text-left font-medium transition-colors hover:text-primary",
                             selected && "text-primary underline-offset-4 hover:underline",
@@ -135,23 +170,61 @@ export function MonthlySummariesTable({
         <SectionBlock
           title={`${selectedSummary.employeeName} — ${periodLabel}の勤務一覧`}
         >
+          {canEdit && (
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setEditMode({ kind: "add" })}
+              >
+                勤務日を追加
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                オーナーのみ。同日の既存打刻は上書きされます。
+              </p>
+            </div>
+          )}
+
+          {canEdit && editMode && (
+            <div className="mb-4 rounded-xl bg-muted/30 p-4 ring-1 ring-foreground/10">
+              <p className="mb-3 text-sm font-medium">
+                {editMode.kind === "add" ? "勤務日を追加" : "勤怠を修正"}
+              </p>
+              <ManualAttendanceEditor
+                key={
+                  editMode.kind === "add"
+                    ? `add-${selectedSummary.employeeId}`
+                    : `edit-${editMode.row.id}`
+                }
+                employeeId={selectedSummary.employeeId}
+                defaultStoreId={selectedSummary.homeStoreId}
+                initialStoreId={
+                  editMode.kind === "edit" ? editMode.row.storeId : undefined
+                }
+                stores={stores}
+                periodStart={periodStart}
+                periodEnd={periodEnd}
+                initialWorkDate={
+                  editMode.kind === "edit" ? editMode.row.date : periodStart
+                }
+                initialClockIn={editMode.kind === "edit" ? (editMode.row.clockIn ?? "09:00") : "09:00"}
+                initialClockOut={editMode.kind === "edit" ? (editMode.row.clockOut ?? "18:00") : "18:00"}
+                lockWorkDate={editMode.kind === "edit"}
+                submitLabel={editMode.kind === "add" ? "追加" : "保存"}
+                compact
+                onCancel={() => setEditMode(null)}
+              />
+            </div>
+          )}
+
           {selectedRows.length > 0 ? (
             <div className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[720px] text-sm">
                   <thead>
                     <tr className="border-b border-border bg-muted/40">
-                      {[
-                        "日付",
-                        "出社",
-                        "休憩",
-                        "退社",
-                        "労働",
-                        "時間内",
-                        "時間外",
-                        "実働",
-                        "状態",
-                      ].map((header) => (
+                      {detailHeaders.map((header) => (
                         <th
                           key={header}
                           className="px-4 py-2.5 text-left text-xs font-medium text-muted-foreground"
@@ -199,6 +272,18 @@ export function MonthlySummariesTable({
                             </Badge>
                           )}
                         </td>
+                        {canEdit && (
+                          <td className="px-4 py-2.5">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => setEditMode({ kind: "edit", row })}
+                            >
+                              修正
+                            </Button>
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
@@ -206,9 +291,12 @@ export function MonthlySummariesTable({
               </div>
             </div>
           ) : (
-            <p className="rounded-xl bg-card px-4 py-6 text-sm text-muted-foreground ring-1 ring-foreground/10">
-              この期間の勤務データはありません
-            </p>
+            !editMode && (
+              <p className="rounded-xl bg-card px-4 py-6 text-sm text-muted-foreground ring-1 ring-foreground/10">
+                この期間の勤務データはありません
+                {canEdit && "。「勤務日を追加」から登録できます。"}
+              </p>
+            )
           )}
         </SectionBlock>
       )}

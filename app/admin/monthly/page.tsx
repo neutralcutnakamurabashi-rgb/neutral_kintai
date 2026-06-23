@@ -3,6 +3,7 @@ import {
   getClosingPeriod,
 } from "@/lib/admin/context";
 import {
+  getAdminStores,
   getMonthlyDailyRecordsByEmployee,
   getMonthlySummaries,
 } from "@/lib/admin/queries";
@@ -21,9 +22,10 @@ import { prisma } from "@/lib/prisma";
 export default async function MonthlyPage() {
   const session = await requireAdminSession();
   const period = await getClosingPeriod();
-  const [summaries, dailyByEmployee] = await Promise.all([
+  const [summaries, dailyByEmployee, stores] = await Promise.all([
     getMonthlySummaries(session),
     getMonthlyDailyRecordsByEmployee(session),
+    getAdminStores(session),
   ]);
   const lastClosedPeriod = await prisma.monthlyClose.findFirst({
     where: { status: "CLOSED" },
@@ -101,11 +103,19 @@ export default async function MonthlyPage() {
         <SectionBlock title="従業員別月次集計">
           <p className="mb-3 text-xs text-muted-foreground">
             従業員名をクリックすると、その人の1ヶ月分の出退勤一覧を表示します。
+            {session.role === "OWNER" && period.status === "open" && (
+              <> オーナーは一覧から直接修正・追加できます。</>
+            )}
           </p>
           <MonthlySummariesTable
             summaries={summaries}
             dailyByEmployee={dailyByEmployee}
             periodLabel={period.label}
+            periodStart={period.start}
+            periodEnd={period.end}
+            stores={stores}
+            isOwner={session.role === "OWNER"}
+            periodOpen={period.status === "open"}
           />
         </SectionBlock>
       </div>
