@@ -1,12 +1,27 @@
 import { google } from "googleapis";
 
-export function isSheetsConfigured(): boolean {
+export function hasSheetsCredentials(): boolean {
   return Boolean(
-    process.env.GOOGLE_SHEETS_SPREADSHEET_ID &&
-      (process.env.GOOGLE_SERVICE_ACCOUNT_JSON ||
-        (process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL &&
-          process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY)),
+    process.env.GOOGLE_SERVICE_ACCOUNT_JSON ||
+      (process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL &&
+        process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY),
   );
+}
+
+/** @deprecated use hasSheetsCredentials + resolveSpreadsheetId */
+export function isSheetsConfigured(): boolean {
+  return hasSheetsCredentials();
+}
+
+export function resolveSpreadsheetId(override?: string | null): string {
+  const spreadsheetId =
+    override?.trim() || process.env.GOOGLE_SHEETS_SPREADSHEET_ID?.trim();
+  if (!spreadsheetId) {
+    throw new Error(
+      "給与シートが未設定です。月次画面でスプレッドシート URL を登録してください。",
+    );
+  }
+  return spreadsheetId;
 }
 
 function getServiceAccountCredentials(): {
@@ -45,10 +60,6 @@ export function getSheetsClient() {
   return google.sheets({ version: "v4", auth });
 }
 
-export function getSpreadsheetId(): string {
-  const spreadsheetId = process.env.GOOGLE_SHEETS_SPREADSHEET_ID;
-  if (!spreadsheetId) {
-    throw new Error("GOOGLE_SHEETS_SPREADSHEET_ID が設定されていません");
-  }
-  return spreadsheetId;
+export function getSpreadsheetId(override?: string | null): string {
+  return resolveSpreadsheetId(override);
 }

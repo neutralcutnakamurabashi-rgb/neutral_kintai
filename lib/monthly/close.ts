@@ -7,7 +7,7 @@ import {
 } from "@/lib/monthly/aggregate";
 import { buildEmployeeGasRows } from "@/lib/monthly/gas-rows";
 import { exportGasSheets, formatGasExportDetail } from "@/lib/sheets/gas-export";
-import { isSheetsConfigured } from "@/lib/sheets/client";
+import { hasSheetsCredentials, resolveSpreadsheetId } from "@/lib/sheets/client";
 import { nextClosingPeriod } from "@/lib/monthly/period";
 import { prisma } from "@/lib/prisma";
 
@@ -162,11 +162,16 @@ export async function closeMonthlyPeriod(
   });
 
   let gasSynced = false;
-  let gasDetail = "Sheets API 未設定のためスキップしました";
+  let gasDetail = "Sheets 認証未設定のためスキップしました";
 
-  if (isSheetsConfigured()) {
+  if (!hasSheetsCredentials()) {
+    // gasDetail already set
+  } else if (!period.gasSpreadsheetId && !process.env.GOOGLE_SHEETS_SPREADSHEET_ID) {
+    gasDetail = "給与シート URL 未登録のためスキップしました";
+  } else {
     try {
-      const exportResult = await exportGasSheets(gasRowsByEmployee);
+      const spreadsheetId = resolveSpreadsheetId(period.gasSpreadsheetId);
+      const exportResult = await exportGasSheets(gasRowsByEmployee, spreadsheetId);
       await prisma.monthlyClose.update({
         where: { id: period.id },
         data: { gasSyncedAt: new Date() },

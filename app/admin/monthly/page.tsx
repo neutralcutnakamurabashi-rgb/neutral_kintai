@@ -14,6 +14,7 @@ import {
 } from "@/components/layout/admin-shell";
 import { MonthlyCloseButton } from "@/components/admin/monthly-close-button";
 import { MonthlyGasSyncButton } from "@/components/admin/monthly-gas-sync-button";
+import { MonthlySpreadsheetForm } from "@/components/admin/monthly-spreadsheet-form";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { prisma } from "@/lib/prisma";
@@ -28,7 +29,7 @@ export default async function MonthlyPage() {
   const lastClosedPeriod = await prisma.monthlyClose.findFirst({
     where: { status: "CLOSED" },
     orderBy: { endDate: "desc" },
-    select: { periodLabel: true },
+    select: { id: true, periodLabel: true, gasSpreadsheetId: true },
   });
 
   return (
@@ -67,12 +68,36 @@ export default async function MonthlyPage() {
             <CardTitle className="text-sm">確定フロー</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 text-sm text-muted-foreground">
-            <p>1. 全店舗の日次データを自動集計</p>
+            <p>1. 給与ファイルをコピー → 下の URL 欄に貼り付けて保存</p>
             <p>2. 店長が申請漏れ・打刻ミスを確定前に対応</p>
             <p>3. オーナーが内容を確認 → 確定ボタン</p>
-            <p>4. Google スプレッドシート（既存GAS給与）へ書き込み</p>
+            <p>4. Google スプレッドシート（GAS給与）へ自動書き込み</p>
           </CardContent>
         </Card>
+
+        {period.id && period.status === "open" && (
+          <SectionBlock title="今月の給与シート">
+            <MonthlySpreadsheetForm
+              monthlyCloseId={period.id}
+              periodLabel={period.label}
+              currentSpreadsheetId={period.gasSpreadsheetId}
+              isOwner={session.role === "OWNER"}
+            />
+          </SectionBlock>
+        )}
+
+        {lastClosedPeriod &&
+          lastClosedPeriod.id !== period.id &&
+          !lastClosedPeriod.gasSpreadsheetId && (
+            <SectionBlock title={`${lastClosedPeriod.periodLabel} の給与シート（再連携用）`}>
+              <MonthlySpreadsheetForm
+                monthlyCloseId={lastClosedPeriod.id}
+                periodLabel={lastClosedPeriod.periodLabel}
+                currentSpreadsheetId={lastClosedPeriod.gasSpreadsheetId}
+                isOwner={session.role === "OWNER"}
+              />
+            </SectionBlock>
+          )}
 
         <SectionBlock title="従業員別月次集計">
           <DataTable

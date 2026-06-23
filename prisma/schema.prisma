@@ -236,6 +236,7 @@ model MonthlyClose {
   closedAt     DateTime?          @map("closed_at")
   closedById   String?            @map("closed_by_id")
   gasSyncedAt  DateTime?          @map("gas_synced_at")
+  gasSpreadsheetId String?        @map("gas_spreadsheet_id")
   createdAt    DateTime           @default(now()) @map("created_at")
 
   closedBy         User?             @relation("MonthlyCloseCloser", fields: [closedById], references: [id])

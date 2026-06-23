@@ -14,6 +14,7 @@ export type ClosingPeriod = {
   status: "open" | "closed";
   startDate: Date;
   endDate: Date;
+  gasSpreadsheetId: string | null;
 };
 
 export async function requireAdminSession(): Promise<SessionUser> {
@@ -45,6 +46,7 @@ export async function getClosingPeriod(): Promise<ClosingPeriod> {
       status: "open",
       startDate: today,
       endDate: today,
+      gasSpreadsheetId: null,
     };
   }
 
@@ -56,6 +58,7 @@ export async function getClosingPeriod(): Promise<ClosingPeriod> {
     status: period.status === "CLOSED" ? "closed" : "open",
     startDate: period.startDate,
     endDate: period.endDate,
+    gasSpreadsheetId: period.gasSpreadsheetId,
   };
 }
 

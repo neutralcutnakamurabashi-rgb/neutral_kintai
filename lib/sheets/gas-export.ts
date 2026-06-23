@@ -1,14 +1,16 @@
 import type { GasSheetRow } from "@/lib/sheets/types";
 import { gasSheetRowToValues } from "@/lib/sheets/types";
-import { getSheetsClient, getSpreadsheetId } from "@/lib/sheets/client";
+import { getSheetsClient } from "@/lib/sheets/client";
 import {
   gasSheetDataClearRange,
   GAS_SHEET_DATA_START_ROW,
 } from "@/lib/sheets/layout";
 
-async function ensureSheetTab(sheetName: string): Promise<void> {
+async function ensureSheetTab(
+  sheetName: string,
+  spreadsheetId: string,
+): Promise<void> {
   const sheets = getSheetsClient();
-  const spreadsheetId = getSpreadsheetId();
 
   const spreadsheet = await sheets.spreadsheets.get({ spreadsheetId });
   const exists = spreadsheet.data.sheets?.some(
@@ -34,11 +36,11 @@ async function ensureSheetTab(sheetName: string): Promise<void> {
 export async function writeEmployeeGasSheet(
   sheetName: string,
   rows: GasSheetRow[],
+  spreadsheetId: string,
 ): Promise<void> {
-  await ensureSheetTab(sheetName);
+  await ensureSheetTab(sheetName, spreadsheetId);
 
   const sheets = getSheetsClient();
-  const spreadsheetId = getSpreadsheetId();
 
   await sheets.spreadsheets.values.clear({
     spreadsheetId,
@@ -83,6 +85,7 @@ export async function exportGasSheets(
     gasSheetName: string | null;
     rows: GasSheetRow[];
   }>,
+  spreadsheetId: string,
 ): Promise<GasExportResult> {
   const syncedEmployees: string[] = [];
   const skippedNoSheetName: string[] = [];
@@ -99,7 +102,7 @@ export async function exportGasSheets(
       continue;
     }
 
-    await writeEmployeeGasSheet(employee.gasSheetName, employee.rows);
+    await writeEmployeeGasSheet(employee.gasSheetName, employee.rows, spreadsheetId);
     syncedEmployees.push(employee.fullName);
   }
 

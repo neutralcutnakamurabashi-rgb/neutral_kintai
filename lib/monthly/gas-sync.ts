@@ -5,7 +5,7 @@ import {
   exportGasSheets,
   formatGasExportDetail,
 } from "@/lib/sheets/gas-export";
-import { isSheetsConfigured } from "@/lib/sheets/client";
+import { hasSheetsCredentials, resolveSpreadsheetId } from "@/lib/sheets/client";
 import { prisma } from "@/lib/prisma";
 import type { MonthlyClose } from "@prisma/client";
 
@@ -56,11 +56,11 @@ export async function resyncGasForClosedPeriod(
     return { ok: false, error: "GAS連携はオーナーのみ実行できます", status: 403 };
   }
 
-  if (!isSheetsConfigured()) {
+  if (!hasSheetsCredentials()) {
     return {
       ok: false,
       error:
-        "Sheets API が未設定です。Vercel の GOOGLE_SHEETS_SPREADSHEET_ID と GOOGLE_SERVICE_ACCOUNT_JSON を確認してください。",
+        "Sheets 認証が未設定です。Vercel の GOOGLE_SERVICE_ACCOUNT_JSON を確認してください。",
       status: 503,
     };
   }
@@ -71,6 +71,17 @@ export async function resyncGasForClosedPeriod(
     return { ok: false, error: "確定済みの締め期間が見つかりません", status: 404 };
   }
 
+  let spreadsheetId: string;
+  try {
+    spreadsheetId = resolveSpreadsheetId(period.gasSpreadsheetId);
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "給与シートが未設定です",
+      status: 409,
+    };
+  }
+
   const closingPeriod: ClosingPeriod = {
     id: period.id,
     label: period.periodLabel,
@@ -79,6 +90,7 @@ export async function resyncGasForClosedPeriod(
     status: "closed",
     startDate: period.startDate,
     endDate: period.endDate,
+    gasSpreadsheetId: period.gasSpreadsheetId,
   };
 
   const employees = await prisma.employee.findMany({
@@ -95,7 +107,10 @@ export async function resyncGasForClosedPeriod(
   );
 
   try {
-    const exportResult = await exportGasSheets(gasRowsByEmployee);
+    const exportResult = await exportGasSheets(
+      gasRowsByEmployee,
+      spreadsheetId,
+    );
 
     if (exportResult.syncedEmployees.length === 0) {
       return {
