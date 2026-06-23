@@ -1,9 +1,10 @@
-import {
-  GAS_SHEET_HEADERS,
-  type GasSheetRow,
-  gasSheetRowToValues,
-} from "@/lib/sheets/types";
+import type { GasSheetRow } from "@/lib/sheets/types";
+import { gasSheetRowToValues } from "@/lib/sheets/types";
 import { getSheetsClient, getSpreadsheetId } from "@/lib/sheets/client";
+import {
+  gasSheetDataClearRange,
+  GAS_SHEET_DATA_START_ROW,
+} from "@/lib/sheets/layout";
 
 async function ensureSheetTab(sheetName: string): Promise<void> {
   const sheets = getSheetsClient();
@@ -38,19 +39,19 @@ export async function writeEmployeeGasSheet(
 
   const sheets = getSheetsClient();
   const spreadsheetId = getSpreadsheetId();
-  const values = [
-    [...GAS_SHEET_HEADERS],
-    ...rows.map((row) => gasSheetRowToValues(row)),
-  ];
 
   await sheets.spreadsheets.values.clear({
     spreadsheetId,
-    range: `${sheetName}!A:H`,
+    range: gasSheetDataClearRange(sheetName),
   });
+
+  if (rows.length === 0) return;
+
+  const values = rows.map((row) => gasSheetRowToValues(row));
 
   await sheets.spreadsheets.values.update({
     spreadsheetId,
-    range: `${sheetName}!A1`,
+    range: `${sheetName}!A${GAS_SHEET_DATA_START_ROW}`,
     valueInputOption: "USER_ENTERED",
     requestBody: { values },
   });
