@@ -13,8 +13,10 @@ import {
   StatCard,
 } from "@/components/layout/admin-shell";
 import { MonthlyCloseButton } from "@/components/admin/monthly-close-button";
+import { MonthlyGasSyncButton } from "@/components/admin/monthly-gas-sync-button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { prisma } from "@/lib/prisma";
 
 export default async function MonthlyPage() {
   const session = await requireAdminSession();
@@ -23,6 +25,11 @@ export default async function MonthlyPage() {
   const preview = summaries[0]
     ? await getEmployeeDailyPreview(session, summaries[0].employeeId)
     : null;
+  const lastClosedPeriod = await prisma.monthlyClose.findFirst({
+    where: { status: "CLOSED" },
+    orderBy: { endDate: "desc" },
+    select: { periodLabel: true },
+  });
 
   return (
     <AdminShell
@@ -30,10 +37,18 @@ export default async function MonthlyPage() {
       description={`締め期間: ${period.start} 〜 ${period.end}`}
       periodLabel={period.label}
       actions={
-        <MonthlyCloseButton
-          disabled={period.status === "closed" || !period.id}
-          isOwner={session.role === "OWNER"}
-        />
+        <div className="flex flex-col items-end gap-2">
+          <MonthlyCloseButton
+            disabled={period.status === "closed" || !period.id}
+            isOwner={session.role === "OWNER"}
+          />
+          {lastClosedPeriod && (
+            <MonthlyGasSyncButton
+              periodLabel={lastClosedPeriod.periodLabel}
+              isOwner={session.role === "OWNER"}
+            />
+          )}
+        </div>
       }
     >
       <div className="space-y-8">

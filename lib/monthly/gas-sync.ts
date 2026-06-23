@@ -1,0 +1,109 @@
+import type { SessionUser } from "@/lib/auth/types";
+import type { ClosingPeriod } from "@/lib/admin/context";
+import { buildEmployeeGasRows } from "@/lib/monthly/gas-rows";
+import { exportGasSheets } from "@/lib/sheets/gas-export";
+import { isSheetsConfigured } from "@/lib/sheets/client";
+import { prisma } from "@/lib/prisma";
+
+export type GasSyncResult =
+  | {
+      ok: true;
+      message: string;
+      gasDetail: string;
+    }
+  | {
+      ok: false;
+      error: string;
+      status: number;
+    };
+
+export async function resyncGasForClosedPeriod(
+  reviewer: SessionUser,
+  monthlyCloseId?: string,
+): Promise<GasSyncResult> {
+  if (reviewer.role !== "OWNER") {
+    return { ok: false, error: "GAS連携はオーナーのみ実行できます", status: 403 };
+  }
+
+  if (!isSheetsConfigured()) {
+    return {
+      ok: false,
+      error:
+        "Sheets API が未設定です。Vercel の GOOGLE_SHEETS_SPREADSHEET_ID と GOOGLE_SERVICE_ACCOUNT_JSON を確認してください。",
+      status: 503,
+    };
+  }
+
+  const period = monthlyCloseId
+    ? await prisma.monthlyClose.findUnique({ where: { id: monthlyCloseId } })
+    : await prisma.monthlyClose.findFirst({
+        where: { status: "CLOSED" },
+        orderBy: { endDate: "desc" },
+      });
+
+  if (!period || period.status !== "CLOSED") {
+    return { ok: false, error: "確定済みの締め期間が見つかりません", status: 404 };
+  }
+
+  const closingPeriod: ClosingPeriod = {
+    id: period.id,
+    label: period.periodLabel,
+    start: "",
+    end: "",
+    status: "closed",
+    startDate: period.startDate,
+    endDate: period.endDate,
+  };
+
+  const employees = await prisma.employee.findMany({
+    where: { isActive: true },
+    select: { id: true, fullName: true, gasSheetName: true },
+    orderBy: { name: "asc" },
+  });
+
+  const gasRowsByEmployee = await Promise.all(
+    employees.map(async (employee) => ({
+      ...employee,
+      rows: await buildEmployeeGasRows(employee.id, closingPeriod),
+    })),
+  );
+
+  try {
+    const exportResult = await exportGasSheets(gasRowsByEmployee);
+
+    await prisma.monthlyClose.update({
+      where: { id: period.id },
+      data: { gasSyncedAt: new Date() },
+    });
+
+    let gasDetail = `GAS連携: ${exportResult.syncedEmployees.length}名`;
+    if (exportResult.skippedEmployees.length > 0) {
+      gasDetail += `（スキップ: ${exportResult.skippedEmployees.join("、")}）`;
+    }
+
+    await prisma.auditLog.create({
+      data: {
+        userId: reviewer.userId,
+        actorName: reviewer.displayName,
+        action: "GAS_SYNCED",
+        target: period.periodLabel,
+        detail: gasDetail,
+      },
+    });
+
+    return {
+      ok: true,
+      message: `${period.periodLabel} の GAS シートを更新しました`,
+      gasDetail,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof Error
+          ? `GAS連携失敗: ${error.message}`
+          : "GAS連携に失敗しました",
+      status: 500,
+    };
+  }
+}
