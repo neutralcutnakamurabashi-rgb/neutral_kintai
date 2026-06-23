@@ -2,6 +2,10 @@ import type { EmploymentType, UserRole } from "@prisma/client";
 
 import type { SessionUser } from "@/lib/auth/types";
 import { hashPassword } from "@/lib/auth/password";
+import {
+  adminRoleNeedsLogin,
+  syncAdminUserForEmployee,
+} from "@/lib/admin/user-account";
 import { prisma } from "@/lib/prisma";
 
 export type EmployeeInput = {
@@ -13,6 +17,8 @@ export type EmployeeInput = {
   hourlyRate?: number | null;
   homeStoreId: string;
   gasSheetName?: string | null;
+  loginEmail?: string | null;
+  loginPassword?: string;
 };
 
 function toUserRole(role: EmployeeInput["role"]): UserRole {
@@ -56,32 +62,58 @@ export async function createEmployee(
     return { ok: false, error: "所属店舗が見つかりません", status: 400 };
   }
 
+  const role = toUserRole(input.role);
   const pinHash = await hashPassword(input.pin!);
-  const employee = await prisma.employee.create({
-    data: {
-      name: input.name.trim(),
-      fullName: input.fullName.trim(),
-      pinHash,
-      role: toUserRole(input.role),
-      employmentType: toEmploymentType(input.employmentType),
-      hourlyRate:
-        input.employmentType === "hourly" ? (input.hourlyRate ?? null) : null,
-      homeStoreId: input.homeStoreId,
-      gasSheetName: input.gasSheetName?.trim() || null,
-    },
-  });
 
-  await prisma.auditLog.create({
-    data: {
-      userId: reviewer.userId,
-      actorName: reviewer.displayName,
-      action: "EMPLOYEE_CREATED",
-      target: employee.fullName,
-      detail: store.name,
-    },
-  });
+  try {
+    const employee = await prisma.$transaction(async (tx) => {
+      const created = await tx.employee.create({
+        data: {
+          name: input.name.trim(),
+          fullName: input.fullName.trim(),
+          pinHash,
+          role,
+          employmentType: toEmploymentType(input.employmentType),
+          hourlyRate:
+            input.employmentType === "hourly" ? (input.hourlyRate ?? null) : null,
+          homeStoreId: input.homeStoreId,
+          gasSheetName: input.gasSheetName?.trim() || null,
+        },
+      });
 
-  return { ok: true, id: employee.id };
+      const userSync = await syncAdminUserForEmployee(tx, {
+        employeeId: created.id,
+        role,
+        homeStoreId: input.homeStoreId,
+        loginEmail: input.loginEmail,
+        loginPassword: input.loginPassword,
+      });
+
+      if (!userSync.ok) {
+        throw new Error(userSync.error);
+      }
+
+      await tx.auditLog.create({
+        data: {
+          userId: reviewer.userId,
+          actorName: reviewer.displayName,
+          action: "EMPLOYEE_CREATED",
+          target: created.fullName,
+          detail: store.name,
+        },
+      });
+
+      return created;
+    });
+
+    return { ok: true, id: employee.id };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "保存に失敗しました",
+      status: 400,
+    };
+  }
 }
 
 export async function updateEmployee(
@@ -106,30 +138,68 @@ export async function updateEmployee(
     return { ok: false, error: "所属店舗が見つかりません", status: 400 };
   }
 
-  await prisma.employee.update({
-    where: { id: employeeId },
-    data: {
-      name: input.name.trim(),
-      fullName: input.fullName.trim(),
-      ...(input.pin ? { pinHash: await hashPassword(input.pin) } : {}),
-      role: toUserRole(input.role),
-      employmentType: toEmploymentType(input.employmentType),
-      hourlyRate:
-        input.employmentType === "hourly" ? (input.hourlyRate ?? null) : null,
-      homeStoreId: input.homeStoreId,
-      gasSheetName: input.gasSheetName?.trim() || null,
-    },
-  });
+  const role = toUserRole(input.role);
 
-  await prisma.auditLog.create({
-    data: {
-      userId: reviewer.userId,
-      actorName: reviewer.displayName,
-      action: "EMPLOYEE_UPDATED",
-      target: input.fullName.trim(),
-      detail: store.name,
-    },
-  });
+  if (adminRoleNeedsLogin(role) && !input.loginEmail) {
+    const linkedUser = await prisma.user.findUnique({
+      where: { employeeId },
+      select: { email: true },
+    });
+    if (!linkedUser) {
+      return {
+        ok: false,
+        error: "店長・オーナーにはログインメールが必要です",
+        status: 400,
+      };
+    }
+  }
 
-  return { ok: true };
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.employee.update({
+        where: { id: employeeId },
+        data: {
+          name: input.name.trim(),
+          fullName: input.fullName.trim(),
+          ...(input.pin ? { pinHash: await hashPassword(input.pin) } : {}),
+          role,
+          employmentType: toEmploymentType(input.employmentType),
+          hourlyRate:
+            input.employmentType === "hourly" ? (input.hourlyRate ?? null) : null,
+          homeStoreId: input.homeStoreId,
+          gasSheetName: input.gasSheetName?.trim() || null,
+        },
+      });
+
+      const userSync = await syncAdminUserForEmployee(tx, {
+        employeeId,
+        role,
+        homeStoreId: input.homeStoreId,
+        loginEmail: input.loginEmail,
+        loginPassword: input.loginPassword,
+      });
+
+      if (!userSync.ok) {
+        throw new Error(userSync.error);
+      }
+
+      await tx.auditLog.create({
+        data: {
+          userId: reviewer.userId,
+          actorName: reviewer.displayName,
+          action: "EMPLOYEE_UPDATED",
+          target: input.fullName.trim(),
+          detail: store.name,
+        },
+      });
+    });
+
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "保存に失敗しました",
+      status: 400,
+    };
+  }
 }

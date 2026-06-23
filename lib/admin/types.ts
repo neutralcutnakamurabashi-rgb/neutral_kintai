@@ -17,6 +17,7 @@ export type AdminEmployee = {
   homeStoreId: string;
   homeStoreName: string;
   gasSheetName: string | null;
+  loginEmail: string | null;
 };
 
 export type DashboardRow = {

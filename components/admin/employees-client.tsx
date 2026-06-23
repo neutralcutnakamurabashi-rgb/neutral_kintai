@@ -22,7 +22,13 @@ type FormState = {
   hourlyRate: string;
   homeStoreId: string;
   gasSheetName: string;
+  loginEmail: string;
+  loginPassword: string;
 };
+
+function needsAdminLogin(role: AdminEmployee["role"]): boolean {
+  return role === "manager" || role === "owner";
+}
 
 function emptyForm(stores: AdminStore[]): FormState {
   return {
@@ -34,6 +40,8 @@ function emptyForm(stores: AdminStore[]): FormState {
     hourlyRate: "",
     homeStoreId: stores[0]?.id ?? "",
     gasSheetName: "",
+    loginEmail: "",
+    loginPassword: "",
   };
 }
 
@@ -47,6 +55,8 @@ function employeeToForm(employee: AdminEmployee): FormState {
     hourlyRate: employee.hourlyRate ? String(employee.hourlyRate) : "",
     homeStoreId: employee.homeStoreId,
     gasSheetName: employee.gasSheetName ?? "",
+    loginEmail: employee.loginEmail ?? "",
+    loginPassword: "",
   };
 }
 
@@ -105,6 +115,8 @@ export function EmployeesClient({
           : null,
       homeStoreId: form.homeStoreId,
       gasSheetName: form.gasSheetName || null,
+      loginEmail: needsAdminLogin(form.role) ? form.loginEmail : null,
+      loginPassword: form.loginPassword || undefined,
     };
 
     try {
@@ -257,6 +269,45 @@ export function EmployeesClient({
               </label>
             </div>
 
+            {needsAdminLogin(form.role) && (
+              <div className="space-y-3 rounded-xl border border-primary/20 bg-primary/5 p-4">
+                <p className="text-sm font-medium">管理画面ログイン</p>
+                <p className="text-xs text-muted-foreground">
+                  店長・オーナーはこのメールとパスワードで /admin/login
+                  からログインします。
+                </p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="space-y-1 text-sm">
+                    <span className="text-muted-foreground">ログインメール</span>
+                    <Input
+                      type="email"
+                      value={form.loginEmail}
+                      onChange={(e) =>
+                        setForm({ ...form, loginEmail: e.target.value })
+                      }
+                      required={mode === "create"}
+                      placeholder="example@email.com"
+                    />
+                  </label>
+                  <label className="space-y-1 text-sm">
+                    <span className="text-muted-foreground">
+                      パスワード{mode === "edit" && " — 空欄なら変更なし"}
+                    </span>
+                    <Input
+                      type="password"
+                      value={form.loginPassword}
+                      onChange={(e) =>
+                        setForm({ ...form, loginPassword: e.target.value })
+                      }
+                      required={mode === "create"}
+                      minLength={8}
+                      autoComplete="new-password"
+                    />
+                  </label>
+                </div>
+              </div>
+            )}
+
             {error && <p className="text-sm text-destructive">{error}</p>}
 
             <div className="flex gap-2">
@@ -280,6 +331,7 @@ export function EmployeesClient({
             "所属店舗",
             "時給",
             "GAS",
+            "管理ログイン",
             "PIN",
             "",
           ]}
@@ -300,6 +352,7 @@ export function EmployeesClient({
                     ? `¥${employee.hourlyRate.toLocaleString()}`
                     : "—",
                   employee.gasSheetName ?? "—",
+                  employee.loginEmail ?? "—",
                   "••••",
                   isOwner ? (
                     <Button
@@ -314,7 +367,7 @@ export function EmployeesClient({
                     ""
                   ),
                 ])
-              : [["（データなし）", "—", "—", "—", "—", "—", "—", ""]]
+              : [["（データなし）", "—", "—", "—", "—", "—", "—", "—", ""]]
           }
         />
       </SectionBlock>

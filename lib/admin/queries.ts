@@ -63,7 +63,10 @@ export async function getAdminEmployees(
 ): Promise<AdminEmployee[]> {
   const employees = await prisma.employee.findMany({
     where: employeeWhereForSession(session),
-    include: { homeStore: { select: { name: true } } },
+    include: {
+      homeStore: { select: { name: true } },
+      user: { select: { email: true } },
+    },
     orderBy: { name: "asc" },
   });
 
@@ -78,6 +81,7 @@ export async function getAdminEmployees(
     homeStoreId: employee.homeStoreId,
     homeStoreName: employee.homeStore.name,
     gasSheetName: employee.gasSheetName,
+    loginEmail: employee.user?.email ?? null,
   }));
 }
 
