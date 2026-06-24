@@ -10,6 +10,7 @@ import {
   SectionBlock,
 } from "@/components/layout/admin-shell";
 import { Badge } from "@/components/ui/badge";
+import { buildPlStoreTotals, roundPlHours, sumPlRows } from "@/lib/pl/summary";
 
 export default async function PlPage() {
   const session = await requireAdminSession();
@@ -20,11 +21,16 @@ export default async function PlPage() {
   ]);
 
   const { rows: plSummaries, source } = plResult;
+  const storeTotals = buildPlStoreTotals(
+    stores.map((store) => store.name),
+    plSummaries,
+  );
+  const grandTotal = sumPlRows(plSummaries);
 
-  const byStore = stores.map((store) => ({
-    store,
-    rows: plSummaries.filter((row) => row.storeName === store.name),
-  }));
+  const byStore = stores.map((store) => {
+    const rows = plSummaries.filter((row) => row.storeName === store.name);
+    return { store, rows, totals: sumPlRows(rows) };
+  });
 
   return (
     <AdminShell
@@ -46,6 +52,38 @@ export default async function PlPage() {
           )}
         </div>
 
+        <SectionBlock title="店舗別合計">
+          <DataTable
+            headers={["店舗", "稼働時間", "移動時間", "合計"]}
+            rows={
+              storeTotals.length > 0
+                ? [
+                    ...storeTotals.map((item) => [
+                      item.storeName,
+                      `${item.workHours}h`,
+                      `${item.moveHours}h`,
+                      `${item.totalHours}h`,
+                    ]),
+                    [
+                      <span key="grand" className="font-semibold">
+                        全店舗合計
+                      </span>,
+                      <span key="grand-work" className="font-semibold tabular-nums">
+                        {grandTotal.workHours}h
+                      </span>,
+                      <span key="grand-move" className="font-semibold tabular-nums">
+                        {grandTotal.moveHours}h
+                      </span>,
+                      <span key="grand-total" className="font-semibold tabular-nums">
+                        {grandTotal.totalHours}h
+                      </span>,
+                    ],
+                  ]
+                : [["（データなし）", "—", "—", "—"]]
+            }
+          />
+        </SectionBlock>
+
         <SectionBlock title="全データ一覧">
           <DataTable
             headers={["従業員", "店舗", "稼働時間", "移動時間", "合計"]}
@@ -56,25 +94,50 @@ export default async function PlPage() {
                     row.storeName,
                     `${row.workHours}h`,
                     `${row.moveHours}h`,
-                    `${Math.round((row.workHours + row.moveHours) * 10) / 10}h`,
+                    `${roundPlHours(row.workHours + row.moveHours)}h`,
                   ])
                 : [["（データなし）", "—", "—", "—", "—"]]
             }
           />
         </SectionBlock>
 
-        {byStore.map(({ store, rows }) => (
+        {byStore.map(({ store, rows, totals }) => (
           <SectionBlock key={store.id} title={store.name}>
             <DataTable
               headers={["従業員", "稼働", "移動", "合計"]}
               rows={
                 rows.length > 0
-                  ? rows.map((row) => [
-                      row.employeeName,
-                      `${row.workHours}h`,
-                      `${row.moveHours}h`,
-                      `${Math.round((row.workHours + row.moveHours) * 10) / 10}h`,
-                    ])
+                  ? [
+                      ...rows.map((row) => [
+                        row.employeeName,
+                        `${row.workHours}h`,
+                        `${row.moveHours}h`,
+                        `${roundPlHours(row.workHours + row.moveHours)}h`,
+                      ]),
+                      [
+                        <span key={`${store.id}-total`} className="font-semibold">
+                          店舗合計
+                        </span>,
+                        <span
+                          key={`${store.id}-work`}
+                          className="font-semibold tabular-nums"
+                        >
+                          {totals.workHours}h
+                        </span>,
+                        <span
+                          key={`${store.id}-move`}
+                          className="font-semibold tabular-nums"
+                        >
+                          {totals.moveHours}h
+                        </span>,
+                        <span
+                          key={`${store.id}-sum`}
+                          className="font-semibold tabular-nums"
+                        >
+                          {totals.totalHours}h
+                        </span>,
+                      ],
+                    ]
                   : [["（データなし）", "—", "—", "—"]]
               }
             />
