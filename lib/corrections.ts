@@ -32,7 +32,7 @@ export const correctionFieldOptions: {
     isDuration: false,
     min: 6 * 60,
     max: 14 * 60,
-    step: 15,
+    step: 1,
   },
   {
     id: "clock_out",
@@ -41,7 +41,7 @@ export const correctionFieldOptions: {
     isDuration: false,
     min: 15 * 60,
     max: 23 * 60,
-    step: 15,
+    step: 1,
   },
   {
     id: "break",
@@ -50,7 +50,7 @@ export const correctionFieldOptions: {
     isDuration: true,
     min: 0,
     max: 120,
-    step: 15,
+    step: 1,
   },
 ];
 
