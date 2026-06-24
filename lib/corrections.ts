@@ -1,3 +1,5 @@
+import { minutesToDecimalHours } from "@/lib/time/compute-session";
+
 export type CorrectionField = "clock_in" | "clock_out" | "break";
 
 export type CorrectionReasonId =
@@ -87,5 +89,5 @@ export function workMinutesToDisplay(totalMinutes: number): string {
 }
 
 export function workMinutesToDecimal(totalMinutes: number): number {
-  return Math.round((totalMinutes / 60) * 10) / 10;
+  return minutesToDecimalHours(totalMinutes);
 }

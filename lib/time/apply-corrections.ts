@@ -2,6 +2,7 @@ import {
   AUTO_BREAK_MINUTES,
   REGULAR_MINUTES_PER_DAY,
 } from "@/lib/time/constants";
+import { minutesToDecimalHours } from "@/lib/time/compute-session";
 import { diffMinutes, getJstDayBounds } from "@/lib/time/dates";
 import type { ComputedWorkSession } from "@/lib/time/types";
 
@@ -109,7 +110,6 @@ export function previewCorrectionImpact(
 
   return {
     workHoursAfter: `${hours}:${minutes.toString().padStart(2, "0")}`,
-    actualDecimalAfter:
-      Math.round((withPending.totalWorkMinutes / 60) * 10) / 10,
+    actualDecimalAfter: minutesToDecimalHours(withPending.totalWorkMinutes),
   };
 }

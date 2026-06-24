@@ -1,5 +1,6 @@
 import {
   AUTO_BREAK_MINUTES,
+  PAYROLL_ROUND_MINUTES,
   REGULAR_MINUTES_PER_DAY,
 } from "@/lib/time/constants";
 import { diffMinutes, formatJstTime } from "@/lib/time/dates";
@@ -308,6 +309,10 @@ export function minutesToHourDisplay(totalMinutes: number): string {
   return `${hours}:${minutes.toString().padStart(2, "0")}`;
 }
 
+export function roundMinutesForPayroll(totalMinutes: number): number {
+  return Math.round(totalMinutes / PAYROLL_ROUND_MINUTES) * PAYROLL_ROUND_MINUTES;
+}
+
 export function minutesToDecimalHours(totalMinutes: number): number {
-  return Math.round((totalMinutes / 60) * 10) / 10;
+  return roundMinutesForPayroll(totalMinutes) / 60;
 }

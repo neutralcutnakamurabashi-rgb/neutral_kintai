@@ -6,6 +6,7 @@ import {
   parseJstDateTime,
   parseWorkDate,
 } from "@/lib/time/dates";
+import { minutesToDecimalHours } from "@/lib/time/compute-session";
 import { syncWorkSessionForEmployeeDate } from "@/lib/time/sync-session";
 import { prisma } from "@/lib/prisma";
 
@@ -180,8 +181,7 @@ export async function createManualAttendance(
     };
   }
 
-  const actualDecimal =
-    Math.round((computed.totalWorkMinutes / 60) * 100) / 100;
+  const actualDecimal = minutesToDecimalHours(computed.totalWorkMinutes);
 
   return {
     ok: true,

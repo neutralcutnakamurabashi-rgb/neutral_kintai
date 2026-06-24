@@ -1,8 +1,9 @@
-export { AUTO_BREAK_MINUTES, REGULAR_MINUTES_PER_DAY } from "@/lib/time/constants";
+export { AUTO_BREAK_MINUTES, PAYROLL_ROUND_MINUTES, REGULAR_MINUTES_PER_DAY } from "@/lib/time/constants";
 export {
   computeWorkSession,
   minutesToDecimalHours,
   minutesToHourDisplay,
+  roundMinutesForPayroll,
 } from "@/lib/time/compute-session";
 export {
   diffMinutes,
