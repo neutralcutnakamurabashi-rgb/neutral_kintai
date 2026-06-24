@@ -113,7 +113,7 @@ async function verifyKioskEmployee(employeeId: string, pin: string) {
     },
   });
 
-  if (!employee || !employee.isActive || employee.role === "OWNER") {
+  if (!employee || !employee.isActive) {
     return null;
   }
 

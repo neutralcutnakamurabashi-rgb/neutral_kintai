@@ -27,7 +27,7 @@ export async function POST(request: Request) {
       },
     });
 
-    if (!employee || !employee.isActive || employee.role === "OWNER") {
+    if (!employee || !employee.isActive) {
       return NextResponse.json({ ok: false }, { status: 401 });
     }
 

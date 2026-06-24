@@ -90,7 +90,7 @@ export async function getKioskTodayLog(
     },
   });
 
-  if (!employee || !employee.isActive || employee.role === "OWNER") {
+  if (!employee || !employee.isActive) {
     return { ok: false, error: "従業員が見つかりません", status: 401 };
   }
 

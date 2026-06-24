@@ -114,7 +114,7 @@ export async function getDashboardData(session: SessionUser): Promise<{
   const paidLeaveSet = new Set(paidLeaveToday.map((item) => item.employeeId));
   const rows: DashboardRow[] = [];
 
-  for (const employee of employees.filter((item) => item.role !== "owner")) {
+  for (const employee of employees) {
     if (paidLeaveSet.has(employee.id)) {
       rows.push({
         employeeName: employee.fullName,

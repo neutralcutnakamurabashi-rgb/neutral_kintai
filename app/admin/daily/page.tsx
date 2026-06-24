@@ -41,7 +41,7 @@ export default async function DailyPage() {
         {session.role === "OWNER" && period.status === "open" && (
           <SectionBlock title="勤怠登録">
             <ManualAttendanceForm
-              employees={employees.filter((e) => e.role !== "owner")}
+              employees={employees}
               stores={stores}
               periodLabel={period.label}
               periodStart={formatJstDateKey(period.startDate)}

@@ -47,10 +47,7 @@ export async function GET(request: Request) {
         },
       }),
       prisma.employee.findMany({
-        where: {
-          isActive: true,
-          role: { not: "OWNER" },
-        },
+        where: { isActive: true },
         orderBy: { name: "asc" },
         select: {
           id: true,
