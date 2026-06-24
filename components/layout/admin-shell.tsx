@@ -23,6 +23,7 @@ type AdminUser = {
   displayName: string;
   roleLabel: string;
   email: string;
+  storeId: string | null;
 };
 
 const navItems = [
@@ -101,7 +102,11 @@ export function AdminShell({
         </nav>
         <div className="border-t border-sidebar-border p-3">
           <Link
-            href="/kiosk"
+            href={
+              user?.storeId
+                ? `/kiosk?storeId=${encodeURIComponent(user.storeId)}`
+                : "/kiosk"
+            }
             className="flex items-center justify-center rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium hover:bg-muted"
           >
             キオスク画面を開く →

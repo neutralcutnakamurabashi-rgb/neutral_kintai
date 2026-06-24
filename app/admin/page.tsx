@@ -90,7 +90,13 @@ export default async function AdminDashboardPage() {
                 月次集計
               </Button>
             </Link>
-            <Link href="/kiosk">
+            <Link
+              href={
+                session.storeId
+                  ? `/kiosk?storeId=${encodeURIComponent(session.storeId)}`
+                  : "/kiosk"
+              }
+            >
               <Button size="sm">キオスクを開く</Button>
             </Link>
           </div>

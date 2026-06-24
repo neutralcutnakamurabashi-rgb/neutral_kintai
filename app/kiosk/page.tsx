@@ -102,8 +102,26 @@ export default function KioskPage() {
       setLoadError(null);
 
       const params = new URLSearchParams(window.location.search);
-      const savedStoreId = localStorage.getItem("kioskStoreId");
-      const storeId = params.get("storeId") ?? savedStoreId ?? "sakuradai";
+      const urlStoreId = params.get("storeId");
+      let storeId = urlStoreId;
+
+      if (!storeId) {
+        try {
+          const meRes = await fetch("/api/auth/me");
+          const meData = (await meRes.json()) as {
+            user?: { storeId?: string | null };
+          };
+          if (meData.user?.storeId) {
+            storeId = meData.user.storeId;
+          }
+        } catch {
+          // kiosk works without admin login
+        }
+      }
+
+      if (!storeId) {
+        storeId = localStorage.getItem("kioskStoreId") ?? "sakuradai";
+      }
 
       try {
         const res = await fetch(

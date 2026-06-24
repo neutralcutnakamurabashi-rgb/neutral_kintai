@@ -1,5 +1,7 @@
 import type { KioskPunchType } from "@/lib/kiosk/types";
 
+const JST_TIMEZONE = "Asia/Tokyo";
+
 export const punchActionLabels: Record<KioskPunchType, string> = {
   CLOCK_IN: "出勤",
   CLOCK_OUT: "退勤",
@@ -10,6 +12,7 @@ export const punchActionLabels: Record<KioskPunchType, string> = {
 
 export function formatPunchTime(date: Date): string {
   return date.toLocaleTimeString("ja-JP", {
+    timeZone: JST_TIMEZONE,
     hour: "2-digit",
     minute: "2-digit",
   });
@@ -17,6 +20,7 @@ export function formatPunchTime(date: Date): string {
 
 export function formatKioskDate(date: Date): string {
   return date.toLocaleDateString("ja-JP", {
+    timeZone: JST_TIMEZONE,
     month: "long",
     day: "numeric",
     weekday: "short",
