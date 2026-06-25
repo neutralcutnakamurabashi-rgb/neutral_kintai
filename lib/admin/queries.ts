@@ -230,6 +230,9 @@ export async function getDailyRecords(
         status: computed.status as AttendanceStatus,
         segments: computed.segmentSummary,
         hasCorrection: pendingKeys.has(`${employee.id}:${dateKey}`),
+        isActive: !computed.endedAt,
+        hasStoreMove: computed.segments.some((segment) => segment.type === "MOVE"),
+        activeStoreId: computed.activeStoreId,
       });
     }
   }

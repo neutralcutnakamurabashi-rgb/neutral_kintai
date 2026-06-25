@@ -53,6 +53,9 @@ export type DailyRecord = {
   status: AttendanceStatus;
   segments: string;
   hasCorrection: boolean;
+  isActive: boolean;
+  hasStoreMove: boolean;
+  activeStoreId: string | null;
 };
 
 export type GasPreviewRow = {

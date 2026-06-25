@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 
+import { ActiveAttendanceEditor } from "@/components/admin/active-attendance-editor";
 import { ManualAttendanceEditor } from "@/components/admin/manual-attendance-editor";
+import { SegmentAttendanceEditor } from "@/components/admin/segment-attendance-editor";
 import { SectionBlock } from "@/components/layout/admin-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,6 +14,8 @@ import { cn } from "@/lib/utils";
 
 type EditMode =
   | { kind: "edit"; row: DailyRecord }
+  | { kind: "active-edit"; row: DailyRecord }
+  | { kind: "segment-edit"; row: DailyRecord }
   | { kind: "add" }
   | null;
 
@@ -191,32 +195,76 @@ export function MonthlySummariesTable({
           {canEdit && editMode && (
             <div className="mb-4 rounded-xl bg-muted/30 p-4 ring-1 ring-foreground/10">
               <p className="mb-3 text-sm font-medium">
-                {editMode.kind === "add" ? "勤務日を追加" : "勤怠を修正"}
+                {editMode.kind === "add"
+                  ? "勤務日を追加"
+                  : editMode.kind === "active-edit"
+                    ? "店舗・出社を修正（勤務中）"
+                    : editMode.kind === "segment-edit"
+                      ? "詳細修正（移動込み）"
+                      : "勤怠を修正"}
               </p>
-              <ManualAttendanceEditor
-                key={
-                  editMode.kind === "add"
-                    ? `add-${selectedSummary.employeeId}`
-                    : `edit-${editMode.row.id}`
-                }
-                employeeId={selectedSummary.employeeId}
-                defaultStoreId={selectedSummary.homeStoreId}
-                initialStoreId={
-                  editMode.kind === "edit" ? editMode.row.storeId : undefined
-                }
-                stores={stores}
-                periodStart={periodStart}
-                periodEnd={periodEnd}
-                initialWorkDate={
-                  editMode.kind === "edit" ? editMode.row.date : periodStart
-                }
-                initialClockIn={editMode.kind === "edit" ? (editMode.row.clockIn ?? "09:00") : "09:00"}
-                initialClockOut={editMode.kind === "edit" ? (editMode.row.clockOut ?? "18:00") : "18:00"}
-                lockWorkDate={editMode.kind === "edit"}
-                submitLabel={editMode.kind === "add" ? "追加" : "保存"}
-                compact
-                onCancel={() => setEditMode(null)}
-              />
+              {editMode.kind === "active-edit" ? (
+                <ActiveAttendanceEditor
+                  key={`active-${editMode.row.id}`}
+                  employeeId={selectedSummary.employeeId}
+                  workDate={editMode.row.date}
+                  stores={stores}
+                  initialStoreId={
+                    editMode.row.activeStoreId ??
+                    editMode.row.storeId
+                  }
+                  initialClockIn={editMode.row.clockIn ?? "09:00"}
+                  hasStoreMove={editMode.row.hasStoreMove}
+                  onCancel={() => setEditMode(null)}
+                />
+              ) : editMode.kind === "segment-edit" ? (
+                <SegmentAttendanceEditor
+                  key={`segment-${editMode.row.id}`}
+                  employeeId={selectedSummary.employeeId}
+                  workDate={editMode.row.date}
+                  stores={stores}
+                  defaultStoreId={
+                    editMode.row.activeStoreId ??
+                    selectedSummary.homeStoreId
+                  }
+                  onCancel={() => setEditMode(null)}
+                />
+              ) : (
+                <ManualAttendanceEditor
+                  key={
+                    editMode.kind === "add"
+                      ? `add-${selectedSummary.employeeId}`
+                      : `edit-${editMode.row.id}`
+                  }
+                  employeeId={selectedSummary.employeeId}
+                  defaultStoreId={selectedSummary.homeStoreId}
+                  initialStoreId={
+                    editMode.kind === "edit"
+                      ? (editMode.row.activeStoreId ?? editMode.row.storeId)
+                      : undefined
+                  }
+                  stores={stores}
+                  periodStart={periodStart}
+                  periodEnd={periodEnd}
+                  initialWorkDate={
+                    editMode.kind === "edit" ? editMode.row.date : periodStart
+                  }
+                  initialClockIn={
+                    editMode.kind === "edit"
+                      ? (editMode.row.clockIn ?? "09:00")
+                      : "09:00"
+                  }
+                  initialClockOut={
+                    editMode.kind === "edit"
+                      ? (editMode.row.clockOut ?? "18:00")
+                      : "18:00"
+                  }
+                  lockWorkDate={editMode.kind === "edit"}
+                  submitLabel={editMode.kind === "add" ? "追加" : "保存"}
+                  compact
+                  onCancel={() => setEditMode(null)}
+                />
+              )}
             </div>
           )}
 
@@ -276,14 +324,45 @@ export function MonthlySummariesTable({
                         </td>
                         {canEdit && (
                           <td className="px-4 py-2.5">
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => setEditMode({ kind: "edit", row })}
-                            >
-                              修正
-                            </Button>
+                            <div className="flex flex-wrap gap-1">
+                              {row.isActive ? (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() =>
+                                    setEditMode({ kind: "active-edit", row })
+                                  }
+                                >
+                                  店舗・出社
+                                </Button>
+                              ) : (
+                                <>
+                                  {!row.hasStoreMove && (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="ghost"
+                                      onClick={() =>
+                                        setEditMode({ kind: "edit", row })
+                                      }
+                                    >
+                                      修正
+                                    </Button>
+                                  )}
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() =>
+                                      setEditMode({ kind: "segment-edit", row })
+                                    }
+                                  >
+                                    詳細修正
+                                  </Button>
+                                </>
+                              )}
+                            </div>
                           </td>
                         )}
                       </tr>
