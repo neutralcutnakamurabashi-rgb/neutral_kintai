@@ -26,6 +26,8 @@ import {
   minutesToDecimalHours,
   minutesToHourDisplay,
 } from "@/lib/time/compute-session";
+import { sumPaidLeaveUsageInPeriod } from "@/lib/paid-leave/balance";
+import { formatLeaveDaysShort } from "@/lib/paid-leave/format";
 import {
   formatJstDateKey,
   formatJstDateLabel,
@@ -305,15 +307,11 @@ export async function getMonthlySummaries(
       }
     }
 
-    const paidLeaveDays = await prisma.paidLeave.count({
-      where: {
-        employeeId: employee.id,
-        leaveDate: {
-          gte: period.startDate,
-          lte: period.endDate,
-        },
-      },
-    });
+    const paidLeaveDays = await sumPaidLeaveUsageInPeriod(
+      employee.id,
+      period.startDate,
+      period.endDate,
+    );
 
     const gasSynced = periodGasSynced;
 
@@ -327,6 +325,8 @@ export async function getMonthlySummaries(
       regularHours: Math.round((regularMinutes / 60) * 10) / 10,
       overtimeHours: Math.round((overtimeMinutes / 60) * 10) / 10,
       paidLeaveDays,
+      paidLeaveDaysLabel:
+        paidLeaveDays > 0 ? formatLeaveDaysShort(paidLeaveDays) : "—",
       hourlyRate: employee.hourlyRate,
       gasSynced,
     });

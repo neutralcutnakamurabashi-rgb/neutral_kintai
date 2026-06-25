@@ -96,6 +96,7 @@ model Employee {
   workSessions     WorkSession[]
   corrections      Correction[]
   paidLeaves       PaidLeave[]
+  paidLeaveGrants  PaidLeaveGrant[]
   monthlySummaries MonthlySummary[]
   storeSummaries   StoreSummary[]
 
@@ -213,11 +214,12 @@ model Correction {
   @@map("corrections")
 }
 
-/// v1: 取得日の記録のみ。GAS連携フィールドは将来拡張用。
+/// 有給取得記録（1日1件、半休は0.5日）
 model PaidLeave {
   id         String   @id @default(cuid())
   employeeId String   @map("employee_id")
   leaveDate  DateTime @db.Date @map("leave_date")
+  days       Float    @default(1)
   note       String?
   createdAt  DateTime @default(now()) @map("created_at")
 
@@ -225,6 +227,20 @@ model PaidLeave {
 
   @@unique([employeeId, leaveDate])
   @@map("paid_leaves")
+}
+
+/// 有給付与（手動。初期残数もここに記録）
+model PaidLeaveGrant {
+  id         String   @id @default(cuid())
+  employeeId String   @map("employee_id")
+  grantDate  DateTime @db.Date @map("grant_date")
+  days       Float
+  note       String?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  employee Employee @relation(fields: [employeeId], references: [id])
+
+  @@map("paid_leave_grants")
 }
 
 model MonthlyClose {
@@ -255,7 +271,7 @@ model MonthlySummary {
   totalMinutes    Int    @map("total_minutes")
   regularMinutes  Int    @map("regular_minutes")
   overtimeMinutes Int    @map("overtime_minutes")
-  paidLeaveDays   Int    @default(0) @map("paid_leave_days")
+  paidLeaveDays   Float  @default(0) @map("paid_leave_days")
 
   monthlyClose MonthlyClose @relation(fields: [monthlyCloseId], references: [id], onDelete: Cascade)
   employee     Employee     @relation(fields: [employeeId], references: [id])

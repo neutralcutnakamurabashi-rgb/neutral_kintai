@@ -48,6 +48,13 @@ const screens = [
     tag: "店長",
   },
   {
+    href: "/admin/paid-leave",
+    title: "有給管理",
+    description: "付与・取得・残数の管理",
+    icon: LayoutDashboard,
+    tag: "店長・オーナー",
+  },
+  {
     href: "/admin/monthly",
     title: "月次集計・確定",
     description: "21日〜20日締め → GAS連携",

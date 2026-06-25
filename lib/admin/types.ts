@@ -77,6 +77,7 @@ export type MonthlyEmployeeSummary = {
   regularHours: number;
   overtimeHours: number;
   paidLeaveDays: number;
+  paidLeaveDaysLabel: string;
   hourlyRate: number | null;
   gasSynced: boolean | null;
 };

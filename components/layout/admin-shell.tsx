@@ -12,6 +12,7 @@ import {
   History,
   LayoutDashboard,
   LogOut,
+  Palmtree,
   Users,
 } from "lucide-react";
 
@@ -30,6 +31,7 @@ const navItems = [
   { href: "/admin", label: "ダッシュボード", icon: LayoutDashboard },
   { href: "/admin/daily", label: "日次勤怠", icon: CalendarDays },
   { href: "/admin/corrections", label: "修正申請", icon: ClipboardCheck },
+  { href: "/admin/paid-leave", label: "有給管理", icon: Palmtree },
   { href: "/admin/monthly", label: "月次集計", icon: BarChart3 },
   { href: "/admin/pl", label: "PL用出力", icon: FileSpreadsheet },
   { href: "/admin/employees", label: "従業員", icon: Users },

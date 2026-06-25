@@ -1,5 +1,6 @@
 import type { ClosingPeriod } from "@/lib/admin/context";
 import { eachDateKeyInPeriod } from "@/lib/admin/context";
+import { sumPaidLeaveUsageInPeriod } from "@/lib/paid-leave/balance";
 import { buildEffectiveWorkSession } from "@/lib/time/sync-session";
 import { prisma } from "@/lib/prisma";
 
@@ -43,15 +44,11 @@ export async function aggregateEmployeeMonth(
     }
   }
 
-  const paidLeaveDays = await prisma.paidLeave.count({
-    where: {
-      employeeId,
-      leaveDate: {
-        gte: period.startDate,
-        lte: period.endDate,
-      },
-    },
-  });
+  const paidLeaveDays = await sumPaidLeaveUsageInPeriod(
+    employeeId,
+    period.startDate,
+    period.endDate,
+  );
 
   return {
     employeeId,

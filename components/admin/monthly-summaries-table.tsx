@@ -133,7 +133,7 @@ export function MonthlySummariesTable({
                       </td>
                       <td className="px-4 py-2.5">
                         {summary.paidLeaveDays > 0
-                          ? `${summary.paidLeaveDays}日`
+                          ? summary.paidLeaveDaysLabel
                           : "—"}
                       </td>
                       <td className="px-4 py-2.5">
