@@ -65,11 +65,12 @@ export async function GET(request: Request) {
       );
     }
 
-    const currentStoreRaw =
-      stores.find((store) => store.id === requestedStoreId) ?? stores[0];
+    const currentStoreRaw = requestedStoreId
+      ? (stores.find((store) => store.id === requestedStoreId) ?? null)
+      : null;
 
     const payload: KioskBootstrap = {
-      currentStore: toKioskStore(currentStoreRaw),
+      currentStore: currentStoreRaw ? toKioskStore(currentStoreRaw) : null,
       stores: stores.map(toKioskStore),
       employees: employees.map(toKioskEmployee),
     };

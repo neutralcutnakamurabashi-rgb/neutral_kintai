@@ -96,60 +96,74 @@ export default function KioskPage() {
     [stores, currentStoreId],
   );
 
-  useEffect(() => {
-    async function loadBootstrap() {
-      setLoading(true);
-      setLoadError(null);
+  async function resolvePreferredStoreId(): Promise<string | null> {
+    const params = new URLSearchParams(window.location.search);
+    const urlStoreId = params.get("storeId");
+    if (urlStoreId) return urlStoreId;
 
-      const params = new URLSearchParams(window.location.search);
-      const urlStoreId = params.get("storeId");
-      let storeId = urlStoreId;
-
-      if (!storeId) {
-        try {
-          const meRes = await fetch("/api/auth/me");
-          const meData = (await meRes.json()) as {
-            user?: { storeId?: string | null };
-          };
-          if (meData.user?.storeId) {
-            storeId = meData.user.storeId;
-          }
-        } catch {
-          // kiosk works without admin login
-        }
-      }
-
-      if (!storeId) {
-        storeId = localStorage.getItem("kioskStoreId") ?? "sakuradai";
-      }
-
-      try {
-        const res = await fetch(
-          `/api/kiosk/bootstrap?storeId=${encodeURIComponent(storeId)}`,
-        );
-        const data = (await res.json()) as KioskBootstrap | { error?: string };
-
-        if (!res.ok || !("currentStore" in data)) {
-          const message =
-            "error" in data ? data.error : "データの取得に失敗しました";
-          throw new Error(message ?? "データの取得に失敗しました");
-        }
-
-        setStores(data.stores);
-        setEmployees(data.employees);
-        setCurrentStoreId(data.currentStore.id);
-        localStorage.setItem("kioskStoreId", data.currentStore.id);
-      } catch (error) {
-        setLoadError(
-          error instanceof Error ? error.message : "データの取得に失敗しました",
-        );
-      } finally {
-        setLoading(false);
-      }
+    try {
+      const meRes = await fetch("/api/auth/me");
+      const meData = (await meRes.json()) as {
+        user?: { storeId?: string | null; role?: string };
+      };
+      if (meData.user?.storeId) return meData.user.storeId;
+      if (meData.user?.role === "OWNER") return null;
+    } catch {
+      // kiosk works without admin login
     }
 
+    return localStorage.getItem("kioskStoreId");
+  }
+
+  async function loadBootstrap(explicitStoreId?: string | null) {
+    setLoading(true);
+    setLoadError(null);
+
+    try {
+      const preferredStoreId =
+        explicitStoreId ?? (await resolvePreferredStoreId());
+      const bootstrapUrl = preferredStoreId
+        ? `/api/kiosk/bootstrap?storeId=${encodeURIComponent(preferredStoreId)}`
+        : "/api/kiosk/bootstrap";
+
+      const res = await fetch(bootstrapUrl);
+      const data = (await res.json()) as KioskBootstrap | { error?: string };
+
+      if (!res.ok || !("stores" in data)) {
+        const message =
+          "error" in data ? data.error : "データの取得に失敗しました";
+        throw new Error(message ?? "データの取得に失敗しました");
+      }
+
+      setStores(data.stores);
+      setEmployees(data.employees);
+
+      if (data.currentStore) {
+        setCurrentStoreId(data.currentStore.id);
+        localStorage.setItem("kioskStoreId", data.currentStore.id);
+        const url = new URL(window.location.href);
+        url.searchParams.set("storeId", data.currentStore.id);
+        window.history.replaceState({}, "", url);
+      } else {
+        setCurrentStoreId(null);
+      }
+    } catch (error) {
+      setLoadError(
+        error instanceof Error ? error.message : "データの取得に失敗しました",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
     void loadBootstrap();
   }, []);
+
+  function selectStore(storeId: string) {
+    resetToEmployees();
+    void loadBootstrap(storeId);
+  }
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -454,17 +468,46 @@ export default function KioskPage() {
     );
   }
 
-  if (loadError || !currentStore) {
+  if (loadError) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-canvas px-6">
-        <p className="text-sm text-destructive">{loadError ?? "店舗情報がありません"}</p>
+        <p className="text-sm text-destructive">{loadError}</p>
         <button
           type="button"
-          onClick={() => window.location.reload()}
+          onClick={() => void loadBootstrap()}
           className="rounded-lg border border-border bg-card px-4 py-2 text-sm hover:bg-muted"
         >
           再読み込み
         </button>
+      </div>
+    );
+  }
+
+  if (!currentStore) {
+    return (
+      <div className="flex min-h-screen flex-col bg-canvas text-foreground">
+        <header className="border-b border-border bg-card px-6 py-4">
+          <p className="text-xs font-medium tracking-widest text-primary uppercase">
+            Neutral 勤怠
+          </p>
+          <h1 className="mt-1 text-lg font-semibold">打刻する店舗を選んでください</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            PCから打刻する場合も、勤務している店舗を選んでください。
+          </p>
+        </header>
+        <main className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center gap-3 p-6">
+          {stores.map((store) => (
+            <button
+              key={store.id}
+              type="button"
+              onClick={() => selectStore(store.id)}
+              className="flex items-center gap-3 rounded-2xl border border-border bg-card px-5 py-4 text-left shadow-sm ring-1 ring-foreground/5 transition-all hover:border-primary/30 hover:shadow-md active:scale-[0.98]"
+            >
+              <MapPin className="size-5 shrink-0 text-primary" />
+              <span className="text-lg font-medium">{store.name}</span>
+            </button>
+          ))}
+        </main>
       </div>
     );
   }
@@ -477,8 +520,19 @@ export default function KioskPage() {
             Neutral 勤怠
           </p>
           <div className="mt-1 flex items-center gap-2">
-            <MapPin className="size-4 text-primary" />
-            <span className="text-lg font-semibold">{currentStore.name}</span>
+            <MapPin className="size-4 shrink-0 text-primary" />
+            <select
+              value={currentStoreId ?? currentStore.id}
+              onChange={(event) => selectStore(event.target.value)}
+              className="rounded-lg border border-border bg-background px-2 py-1 text-lg font-semibold"
+              aria-label="打刻店舗"
+            >
+              {stores.map((store) => (
+                <option key={store.id} value={store.id}>
+                  {store.name}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
         <div className="text-right">

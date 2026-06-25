@@ -20,7 +20,7 @@ export type KioskPunchType =
   | "STORE_MOVE";
 
 export type KioskBootstrap = {
-  currentStore: KioskStore;
+  currentStore: KioskStore | null;
   stores: KioskStore[];
   employees: KioskEmployee[];
 };
