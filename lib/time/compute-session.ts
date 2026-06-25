@@ -310,7 +310,9 @@ export function minutesToHourDisplay(totalMinutes: number): string {
 }
 
 export function roundMinutesForPayroll(totalMinutes: number): number {
-  return Math.round(totalMinutes / PAYROLL_ROUND_MINUTES) * PAYROLL_ROUND_MINUTES;
+  return (
+    Math.floor(totalMinutes / PAYROLL_ROUND_MINUTES) * PAYROLL_ROUND_MINUTES
+  );
 }
 
 export function minutesToDecimalHours(totalMinutes: number): number {

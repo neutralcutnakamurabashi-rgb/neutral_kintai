@@ -102,13 +102,7 @@ async function main() {
         sortOrder,
       },
       update: {
-        name: emp.name,
-        fullName: emp.fullName,
-        pinHash,
-        role: emp.role,
-        employmentType: emp.employmentType,
-        hourlyRate: "hourlyRate" in emp ? emp.hourlyRate : null,
-        gasSheetName: "gasSheetName" in emp ? emp.gasSheetName : null,
+        // 既存レコードは sortOrder のみ更新（本番データの上書き防止）
         sortOrder,
       },
     });
