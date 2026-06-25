@@ -6,6 +6,10 @@ import {
   adminRoleNeedsLogin,
   syncAdminUserForEmployee,
 } from "@/lib/admin/user-account";
+import {
+  getNextEmployeeSortOrder,
+  moveEmployeeSortOrder,
+} from "@/lib/employee/sort-order";
 import { prisma } from "@/lib/prisma";
 
 export type EmployeeInput = {
@@ -67,6 +71,7 @@ export async function createEmployee(
 
   try {
     const employee = await prisma.$transaction(async (tx) => {
+      const sortOrder = await getNextEmployeeSortOrder(tx);
       const created = await tx.employee.create({
         data: {
           name: input.name.trim(),
@@ -78,6 +83,7 @@ export async function createEmployee(
             input.employmentType === "hourly" ? (input.hourlyRate ?? null) : null,
           homeStoreId: input.homeStoreId,
           gasSheetName: input.gasSheetName?.trim() || null,
+          sortOrder,
         },
       });
 
@@ -202,4 +208,43 @@ export async function updateEmployee(
       status: 400,
     };
   }
+}
+
+export async function reorderEmployee(
+  reviewer: SessionUser,
+  employeeId: string,
+  direction: "up" | "down",
+): Promise<{ ok: true } | { ok: false; error: string; status: number }> {
+  if (reviewer.role !== "OWNER") {
+    return {
+      ok: false,
+      error: "表示順の変更はオーナーのみ実行できます",
+      status: 403,
+    };
+  }
+
+  const existing = await prisma.employee.findUnique({
+    where: { id: employeeId },
+    select: { fullName: true },
+  });
+  if (!existing) {
+    return { ok: false, error: "従業員が見つかりません", status: 404 };
+  }
+
+  const result = await moveEmployeeSortOrder(employeeId, direction);
+  if (!result.ok) {
+    return result;
+  }
+
+  await prisma.auditLog.create({
+    data: {
+      userId: reviewer.userId,
+      actorName: reviewer.displayName,
+      action: "EMPLOYEE_REORDERED",
+      target: existing.fullName,
+      detail: direction === "up" ? "上へ" : "下へ",
+    },
+  });
+
+  return { ok: true };
 }

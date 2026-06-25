@@ -28,6 +28,7 @@ import {
 } from "@/lib/time/compute-session";
 import { sumPaidLeaveUsageInPeriod } from "@/lib/paid-leave/balance";
 import { formatLeaveDaysShort } from "@/lib/paid-leave/format";
+import { EMPLOYEE_ORDER_BY } from "@/lib/employee/sort-order";
 import {
   formatJstDateKey,
   formatJstDateLabel,
@@ -69,7 +70,7 @@ export async function getAdminEmployees(
       homeStore: { select: { name: true } },
       user: { select: { email: true } },
     },
-    orderBy: { name: "asc" },
+    orderBy: EMPLOYEE_ORDER_BY,
   });
 
   return employees.map((employee) => ({

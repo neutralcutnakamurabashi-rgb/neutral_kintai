@@ -13,6 +13,7 @@ import {
 } from "@/lib/sheets/gas-export";
 import { hasSheetsCredentials, resolveSpreadsheetId } from "@/lib/sheets/client";
 import { nextClosingPeriod } from "@/lib/monthly/period";
+import { EMPLOYEE_ORDER_BY } from "@/lib/employee/sort-order";
 import { prisma } from "@/lib/prisma";
 
 export type GasSyncStatus = "success" | "skipped" | "failed" | "partial";
@@ -79,7 +80,7 @@ export async function closeMonthlyPeriod(
       fullName: true,
       gasSheetName: true,
     },
-    orderBy: { name: "asc" },
+    orderBy: EMPLOYEE_ORDER_BY,
   });
 
   const monthlyAggregates = await Promise.all(

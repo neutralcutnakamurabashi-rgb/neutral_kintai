@@ -84,7 +84,8 @@ async function main() {
     });
   }
 
-  for (const emp of employees) {
+  for (const [index, emp] of employees.entries()) {
+    const sortOrder = (index + 1) * 10;
     const pinHash = await bcrypt.hash(emp.pin, 10);
     await prisma.employee.upsert({
       where: { id: emp.id },
@@ -98,6 +99,7 @@ async function main() {
         hourlyRate: "hourlyRate" in emp ? emp.hourlyRate : null,
         homeStoreId: emp.homeStoreId,
         gasSheetName: "gasSheetName" in emp ? emp.gasSheetName : null,
+        sortOrder,
       },
       update: {
         name: emp.name,
@@ -107,6 +109,7 @@ async function main() {
         employmentType: emp.employmentType,
         hourlyRate: "hourlyRate" in emp ? emp.hourlyRate : null,
         gasSheetName: "gasSheetName" in emp ? emp.gasSheetName : null,
+        sortOrder,
       },
     });
   }

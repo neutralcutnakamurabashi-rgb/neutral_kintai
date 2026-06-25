@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -77,6 +78,7 @@ export function EmployeesClient({
   const [form, setForm] = useState<FormState>(emptyForm(stores));
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [reorderingId, setReorderingId] = useState<string | null>(null);
 
   function openCreate() {
     setForm(emptyForm(stores));
@@ -96,6 +98,34 @@ export function EmployeesClient({
     setMode("list");
     setEditingId(null);
     setError(null);
+  }
+
+  async function handleReorder(
+    employeeId: string,
+    direction: "up" | "down",
+  ) {
+    setReorderingId(employeeId);
+    setError(null);
+
+    try {
+      const res = await fetch(`/api/admin/employees/${employeeId}/reorder`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ direction }),
+      });
+      const data = (await res.json()) as { error?: string };
+
+      if (!res.ok) {
+        setError(data.error ?? "表示順の変更に失敗しました");
+        return;
+      }
+
+      router.refresh();
+    } catch {
+      setError("通信エラーが発生しました");
+    } finally {
+      setReorderingId(null);
+    }
   }
 
   async function handleSubmit(event: React.FormEvent) {
@@ -149,7 +179,7 @@ export function EmployeesClient({
   return (
     <AdminShell
       title="従業員管理"
-      description="PIN・雇用形態・所属店舗・時給の管理"
+      description="PIN・雇用形態・所属店舗・時給・表示順の管理"
       periodLabel={periodLabel}
       actions={
         isOwner ? (
@@ -323,8 +353,12 @@ export function EmployeesClient({
       )}
 
       <SectionBlock title="従業員一覧">
+        {error && mode === "list" && (
+          <p className="mb-3 text-sm text-destructive">{error}</p>
+        )}
         <DataTable
           headers={[
+            "表示順",
             "氏名",
             "ロール",
             "雇用形態",
@@ -337,7 +371,46 @@ export function EmployeesClient({
           ]}
           rows={
             employees.length > 0
-              ? employees.map((employee) => [
+              ? employees.map((employee, index) => [
+                  isOwner ? (
+                    <div
+                      key={`${employee.id}-order`}
+                      className="flex items-center gap-0.5"
+                    >
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        className="size-7"
+                        disabled={
+                          index === 0 ||
+                          reorderingId !== null ||
+                          mode !== "list"
+                        }
+                        onClick={() => handleReorder(employee.id, "up")}
+                        aria-label={`${employee.fullName}を上へ`}
+                      >
+                        <ChevronUp className="size-4" />
+                      </Button>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        className="size-7"
+                        disabled={
+                          index === employees.length - 1 ||
+                          reorderingId !== null ||
+                          mode !== "list"
+                        }
+                        onClick={() => handleReorder(employee.id, "down")}
+                        aria-label={`${employee.fullName}を下へ`}
+                      >
+                        <ChevronDown className="size-4" />
+                      </Button>
+                    </div>
+                  ) : (
+                    index + 1
+                  ),
                   employee.fullName,
                   <Badge key={`${employee.id}-role`} variant="outline">
                     {employee.role === "owner"
@@ -367,7 +440,7 @@ export function EmployeesClient({
                     ""
                   ),
                 ])
-              : [["（データなし）", "—", "—", "—", "—", "—", "—", "—", ""]]
+              : [["—", "（データなし）", "—", "—", "—", "—", "—", "—", "—", ""]]
           }
         />
       </SectionBlock>

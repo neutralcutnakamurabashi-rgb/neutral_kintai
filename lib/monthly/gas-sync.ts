@@ -7,6 +7,7 @@ import {
   formatGasExportDetail,
 } from "@/lib/sheets/gas-export";
 import { hasSheetsCredentials, resolveSpreadsheetId } from "@/lib/sheets/client";
+import { EMPLOYEE_ORDER_BY } from "@/lib/employee/sort-order";
 import { prisma } from "@/lib/prisma";
 import type { MonthlyClose } from "@prisma/client";
 
@@ -97,7 +98,7 @@ export async function resyncGasForClosedPeriod(
   const employees = await prisma.employee.findMany({
     where: { isActive: true },
     select: { id: true, fullName: true, gasSheetName: true },
-    orderBy: { name: "asc" },
+    orderBy: EMPLOYEE_ORDER_BY,
   });
 
   const gasRowsByEmployee = await Promise.all(

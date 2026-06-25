@@ -10,6 +10,7 @@ import {
   formatJstDateLabel,
   parseWorkDate,
 } from "@/lib/time/dates";
+import { EMPLOYEE_ORDER_BY } from "@/lib/employee/sort-order";
 import { prisma } from "@/lib/prisma";
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -177,7 +178,7 @@ export async function getPaidLeaveOverview(
         : {}),
     },
     include: { homeStore: { select: { name: true } } },
-    orderBy: { name: "asc" },
+    orderBy: EMPLOYEE_ORDER_BY,
   });
 
   return Promise.all(employees.map((employee) => buildOverview(employee)));

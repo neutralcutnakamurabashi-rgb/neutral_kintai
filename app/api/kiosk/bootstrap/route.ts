@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import type { KioskBootstrap, KioskEmployee, KioskStore } from "@/lib/kiosk/types";
+import { EMPLOYEE_ORDER_BY } from "@/lib/employee/sort-order";
 import { prisma } from "@/lib/prisma";
 
 function toKioskStore(store: {
@@ -48,7 +49,7 @@ export async function GET(request: Request) {
       }),
       prisma.employee.findMany({
         where: { isActive: true },
-        orderBy: { name: "asc" },
+        orderBy: EMPLOYEE_ORDER_BY,
         select: {
           id: true,
           name: true,
