@@ -1,5 +1,5 @@
 import { correctionFieldOptions } from "@/lib/corrections";
-import { diffMinutes, formatJstDateLabel, getJstDayBounds } from "@/lib/time/dates";
+import { diffMinutes, formatJstDateKey, formatJstDateLabel, getJstDayBounds } from "@/lib/time/dates";
 import type { ComputedWorkSession } from "@/lib/time/types";
 import type { CorrectionContext } from "@/lib/corrections/types";
 
@@ -21,6 +21,8 @@ export function getCorrectionContextFromSession(
     correctionFieldOptions.find((field) => field.id === "clock_out")
       ?.defaultMinutes ?? 17 * 60;
 
+  const todayKey = formatJstDateKey(now);
+
   return {
     workDateKey,
     workDateLabel: formatJstDateLabel(workDateKey),
@@ -30,7 +32,9 @@ export function getCorrectionContextFromSession(
       : clockInDefault,
     clockOutMinutes: computed.endedAt
       ? dateToJstMinutes(computed.endedAt, workDateKey)
-      : dateToJstMinutes(now, workDateKey),
+      : workDateKey < todayKey
+        ? clockOutDefault
+        : dateToJstMinutes(now, workDateKey),
     breakMinutes: computed.breakMinutesForDisplay,
   };
 }

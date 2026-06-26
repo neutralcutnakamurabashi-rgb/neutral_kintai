@@ -21,4 +21,6 @@ export type CorrectionContext = {
   clockInMinutes: number;
   clockOutMinutes: number;
   breakMinutes: number;
+  /** 前日など、未退勤の過去勤務日を修正している */
+  isOpenPastSession?: boolean;
 };

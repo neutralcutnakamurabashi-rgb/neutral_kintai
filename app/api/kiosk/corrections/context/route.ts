@@ -8,12 +8,14 @@ export async function POST(request: Request) {
       employeeId?: string;
       pin?: string;
       storeId?: string;
+      workDateKey?: string;
     };
 
     const result = await getKioskCorrectionContext({
       employeeId: body.employeeId ?? "",
       pin: body.pin ?? "",
       storeId: body.storeId ?? "",
+      workDateKey: body.workDateKey,
     });
 
     if ("error" in result) {

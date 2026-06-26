@@ -14,6 +14,7 @@ import {
 } from "@/lib/corrections/mappers";
 import type { CorrectionContext, CorrectionListItem } from "@/lib/corrections/types";
 import { minutesToDisplay } from "@/lib/corrections";
+import { findKioskOpenSession } from "@/lib/kiosk/open-session";
 import {
   applyApprovedCorrections,
   previewCorrectionImpact,
@@ -123,37 +124,93 @@ async function verifyKioskEmployee(employeeId: string, pin: string) {
   return employee;
 }
 
+async function resolveKioskCorrectionTarget(input: {
+  employeeId: string;
+  storeId: string;
+  workDateKey?: string;
+}): Promise<
+  | {
+      workDateKey: string;
+      correctionStoreId: string;
+      isOpenPastSession: boolean;
+    }
+  | { error: string; status: number }
+> {
+  if (input.workDateKey) {
+    const openSession = await findKioskOpenSession(input.employeeId);
+    if (!openSession || openSession.workDateKey !== input.workDateKey) {
+      return { error: "未退勤の勤務日が見つかりません", status: 400 };
+    }
+    if (openSession.pendingClockOutCorrection) {
+      return { error: "この日の退勤修正はすでに申請中です", status: 409 };
+    }
+    return {
+      workDateKey: openSession.workDateKey,
+      correctionStoreId: openSession.storeId,
+      isOpenPastSession: true,
+    };
+  }
+
+  return {
+    workDateKey: formatJstDateKey(new Date()),
+    correctionStoreId: input.storeId,
+    isOpenPastSession: false,
+  };
+}
+
 export async function getKioskCorrectionContext(input: {
   employeeId: string;
   pin: string;
   storeId: string;
+  workDateKey?: string;
 }): Promise<CorrectionContext | { error: string; status: number }> {
   const employee = await verifyKioskEmployee(input.employeeId, input.pin);
   if (!employee) {
     return { error: "PINが正しくありません", status: 401 };
   }
 
-  const workDateKey = formatJstDateKey(new Date());
+  const target = await resolveKioskCorrectionTarget({
+    employeeId: input.employeeId,
+    storeId: input.storeId,
+    workDateKey: input.workDateKey,
+  });
+  if ("error" in target) {
+    return target;
+  }
+
   const computed = await buildEffectiveWorkSession(
     input.employeeId,
-    workDateKey,
+    target.workDateKey,
   );
 
   if (!computed?.startedAt) {
-    return { error: "本日の出勤打刻がありません", status: 400 };
+    return {
+      error: target.isOpenPastSession
+        ? "対象日の出勤打刻がありません"
+        : "本日の出勤打刻がありません",
+      status: 400,
+    };
   }
 
-  return getCorrectionContextFromSession(
-    computed,
-    workDateKey,
-    input.storeId,
-  );
+  if (target.isOpenPastSession && computed.endedAt) {
+    return { error: "この日はすでに退勤済みです", status: 400 };
+  }
+
+  return {
+    ...getCorrectionContextFromSession(
+      computed,
+      target.workDateKey,
+      target.correctionStoreId,
+    ),
+    isOpenPastSession: target.isOpenPastSession,
+  };
 }
 
 export async function submitKioskCorrection(input: {
   employeeId: string;
   pin: string;
   storeId: string;
+  workDateKey?: string;
   field: CorrectionField;
   afterMinutes: number;
   reason: CorrectionReasonId;
@@ -163,21 +220,32 @@ export async function submitKioskCorrection(input: {
     return { error: "PINが正しくありません", status: 401 };
   }
 
-  const workDateKey = formatJstDateKey(new Date());
+  const target = await resolveKioskCorrectionTarget({
+    employeeId: input.employeeId,
+    storeId: input.storeId,
+    workDateKey: input.workDateKey,
+  });
+  if ("error" in target) {
+    return target;
+  }
+
+  const workDateKey = target.workDateKey;
   const workDate = parseWorkDate(workDateKey);
-  const computed = await buildEffectiveWorkSession(
-    input.employeeId,
-    workDateKey,
-  );
+  const computed = await buildEffectiveWorkSession(input.employeeId, workDateKey);
 
   if (!computed?.startedAt) {
-    return { error: "本日の出勤打刻がありません", status: 400 };
+    return {
+      error: target.isOpenPastSession
+        ? "対象日の出勤打刻がありません"
+        : "本日の出勤打刻がありません",
+      status: 400,
+    };
   }
 
   const context = getCorrectionContextFromSession(
     computed,
     workDateKey,
-    input.storeId,
+    target.correctionStoreId,
   );
   const beforeMinutes = getContextMinutesForField(context, input.field);
 
@@ -213,7 +281,7 @@ export async function submitKioskCorrection(input: {
     data: {
       employeeId: input.employeeId,
       sessionId: session?.id,
-      storeId: input.storeId,
+      storeId: target.correctionStoreId,
       workDate,
       field: toPrismaCorrectionField(input.field),
       beforeMinutes,

@@ -24,3 +24,16 @@ export type KioskBootstrap = {
   stores: KioskStore[];
   employees: KioskEmployee[];
 };
+
+export type KioskOpenSession = {
+  workDateKey: string;
+  workDateLabel: string;
+  clockIn: string;
+  storeId: string;
+  pendingClockOutCorrection: boolean;
+};
+
+export type KioskVerifyPinResult = {
+  ok: true;
+  openSession: KioskOpenSession | null;
+};

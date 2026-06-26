@@ -9,6 +9,7 @@ export async function POST(request: Request) {
       employeeId?: string;
       pin?: string;
       storeId?: string;
+      workDateKey?: string;
       field?: CorrectionField;
       afterMinutes?: number;
       reason?: CorrectionReasonId;
@@ -18,6 +19,7 @@ export async function POST(request: Request) {
       employeeId: body.employeeId ?? "",
       pin: body.pin ?? "",
       storeId: body.storeId ?? "",
+      workDateKey: body.workDateKey,
       field: body.field as CorrectionField,
       afterMinutes: body.afterMinutes ?? 0,
       reason: body.reason as CorrectionReasonId,
