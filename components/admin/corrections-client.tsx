@@ -24,7 +24,10 @@ export function CorrectionsClient({
 }) {
   const [pending, setPending] = useState(initialPending);
   const [done, setDone] = useState(initialDone);
-  const [lastApproved, setLastApproved] = useState<string | null>(null);
+  const [lastFeedback, setLastFeedback] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
   const [processingId, setProcessingId] = useState<string | null>(null);
 
   async function review(id: string, action: "approve" | "reject") {
@@ -41,7 +44,10 @@ export function CorrectionsClient({
       };
 
       if (!res.ok) {
-        setLastApproved(data.error ?? "処理に失敗しました");
+        setLastFeedback({
+          type: "error",
+          message: data.error ?? "処理に失敗しました",
+        });
         return;
       }
 
@@ -58,12 +64,21 @@ export function CorrectionsClient({
       ]);
 
       if (action === "approve") {
-        setLastApproved(data.message ?? `${req.employeeName}の申請を承認しました`);
+        setLastFeedback({
+          type: "success",
+          message: data.message ?? `${req.employeeName}の申請を承認しました`,
+        });
       } else {
-        setLastApproved(data.message ?? `${req.employeeName}の申請を却下しました`);
+        setLastFeedback({
+          type: "success",
+          message: data.message ?? `${req.employeeName}の申請を却下しました`,
+        });
       }
     } catch {
-      setLastApproved("通信エラーが発生しました");
+      setLastFeedback({
+        type: "error",
+        message: "通信エラーが発生しました",
+      });
     } finally {
       setProcessingId(null);
     }
@@ -79,9 +94,15 @@ export function CorrectionsClient({
       }
     >
       <div className="space-y-8">
-        {lastApproved && (
-          <div className="rounded-xl border border-primary/20 bg-accent px-4 py-3 text-sm text-foreground">
-            {lastApproved}
+        {lastFeedback && (
+          <div
+            className={
+              lastFeedback.type === "error"
+                ? "rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
+                : "rounded-xl border border-primary/20 bg-accent px-4 py-3 text-sm text-foreground"
+            }
+          >
+            {lastFeedback.message}
           </div>
         )}
 

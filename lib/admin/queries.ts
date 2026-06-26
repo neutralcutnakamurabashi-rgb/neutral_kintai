@@ -205,14 +205,21 @@ export async function getDailyRecords(
       const computed = await buildEffectiveWorkSession(employee.id, dateKey);
       if (!computed?.startedAt) continue;
 
+      const workStoreId =
+        computed.activeStoreId ??
+        computed.segments.find(
+          (segment) => segment.type === "WORK" && segment.storeId,
+        )?.storeId ??
+        employee.homeStoreId;
+
       records.push({
         id: `${employee.id}-${dateKey}`,
         date: dateKey,
         dateLabel: formatJstDateLabel(dateKey),
         employeeId: employee.id,
         employeeName: employee.fullName,
-        storeId: employee.homeStoreId,
-        storeName: storeNames.get(employee.homeStoreId) ?? "—",
+        storeId: workStoreId,
+        storeName: storeNames.get(workStoreId) ?? "—",
         clockIn: formatJstTime(computed.startedAt),
         clockOut: computed.endedAt ? formatJstTime(computed.endedAt) : null,
         breakTime: minutesToHourDisplay(computed.breakMinutesForDisplay),

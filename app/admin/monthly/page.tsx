@@ -23,6 +23,7 @@ import { MonthlySummariesTable } from "@/components/admin/monthly-summaries-tabl
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getServiceAccountEmail } from "@/lib/sheets/client";
 import { prisma } from "@/lib/prisma";
+import { formatJstDateKey } from "@/lib/time/dates";
 
 export default async function MonthlyPage() {
   const session = await requireAdminSession();
@@ -41,7 +42,13 @@ export default async function MonthlyPage() {
   const lastClosedPeriod = await prisma.monthlyClose.findFirst({
     where: { status: "CLOSED" },
     orderBy: { endDate: "desc" },
-    select: { id: true, periodLabel: true, gasSpreadsheetId: true },
+    select: {
+      id: true,
+      periodLabel: true,
+      gasSpreadsheetId: true,
+      startDate: true,
+      endDate: true,
+    },
   });
 
   return (
@@ -63,6 +70,9 @@ export default async function MonthlyPage() {
           {lastClosedPeriod && (
             <MonthlyGasSyncButton
               periodLabel={lastClosedPeriod.periodLabel}
+              periodStart={formatJstDateKey(lastClosedPeriod.startDate)}
+              periodEnd={formatJstDateKey(lastClosedPeriod.endDate)}
+              monthlyCloseId={lastClosedPeriod.id}
               isOwner={session.role === "OWNER"}
             />
           )}

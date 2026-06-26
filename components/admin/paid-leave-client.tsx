@@ -303,53 +303,83 @@ export function PaidLeaveClient({
             {isOwner && (
               <div className="grid gap-6 lg:grid-cols-2">
                 <SectionBlock title="付与を登録">
-                  <div className="space-y-4 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-                    <p className="text-xs text-muted-foreground">
-                      年次付与や調整に使います。初回は「初期残数を登録」で今の残数を入れてください。
-                    </p>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <label className="space-y-1 text-xs">
-                        <span className="text-muted-foreground">付与日</span>
-                        <Input
-                          type="date"
-                          value={grantDate}
-                          onChange={(e) => setGrantDate(e.target.value)}
-                        />
-                      </label>
-                      <label className="space-y-1 text-xs">
-                        <span className="text-muted-foreground">日数</span>
-                        <Input
-                          type="number"
-                          min="0.5"
-                          step="0.5"
-                          value={grantDays}
-                          onChange={(e) => setGrantDays(e.target.value)}
-                        />
-                      </label>
-                    </div>
-                    <label className="block space-y-1 text-xs">
-                      <span className="text-muted-foreground">メモ（任意）</span>
-                      <Input
-                        value={grantNote}
-                        onChange={(e) => setGrantNote(e.target.value)}
-                        placeholder="例: 2026年度付与"
-                      />
-                    </label>
-                    <div className="flex flex-wrap gap-2">
+                  <div className="space-y-4">
+                    <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 ring-1 ring-foreground/10">
+                      <p className="text-sm font-medium">初回セットアップ</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        既存の有給残数がある場合のみ使います。メモは自動で「初期残数」と記録されます。
+                      </p>
+                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                        <label className="space-y-1 text-xs">
+                          <span className="text-muted-foreground">基準日</span>
+                          <Input
+                            type="date"
+                            value={grantDate}
+                            onChange={(e) => setGrantDate(e.target.value)}
+                          />
+                        </label>
+                        <label className="space-y-1 text-xs">
+                          <span className="text-muted-foreground">残日数</span>
+                          <Input
+                            type="number"
+                            min="0.5"
+                            step="0.5"
+                            value={grantDays}
+                            onChange={(e) => setGrantDays(e.target.value)}
+                          />
+                        </label>
+                      </div>
                       <Button
                         type="button"
-                        disabled={submitting}
-                        onClick={() => void submitGrant(false)}
-                      >
-                        付与を登録
-                      </Button>
-                      <Button
-                        type="button"
+                        className="mt-3"
                         variant="outline"
                         disabled={submitting}
                         onClick={() => void submitGrant(true)}
                       >
                         初期残数を登録
+                      </Button>
+                    </div>
+
+                    <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+                      <p className="text-sm font-medium">通常の付与</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        年次付与や調整に使います。
+                      </p>
+                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                        <label className="space-y-1 text-xs">
+                          <span className="text-muted-foreground">付与日</span>
+                          <Input
+                            type="date"
+                            value={grantDate}
+                            onChange={(e) => setGrantDate(e.target.value)}
+                          />
+                        </label>
+                        <label className="space-y-1 text-xs">
+                          <span className="text-muted-foreground">日数</span>
+                          <Input
+                            type="number"
+                            min="0.5"
+                            step="0.5"
+                            value={grantDays}
+                            onChange={(e) => setGrantDays(e.target.value)}
+                          />
+                        </label>
+                      </div>
+                      <label className="mt-3 block space-y-1 text-xs">
+                        <span className="text-muted-foreground">メモ</span>
+                        <Input
+                          value={grantNote}
+                          onChange={(e) => setGrantNote(e.target.value)}
+                          placeholder="例: 2026年度付与"
+                        />
+                      </label>
+                      <Button
+                        type="button"
+                        className="mt-3"
+                        disabled={submitting}
+                        onClick={() => void submitGrant(false)}
+                      >
+                        付与を登録
                       </Button>
                     </div>
                   </div>

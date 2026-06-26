@@ -8,19 +8,18 @@ import {
   getDailyRecords,
   toGasPreviewRow,
 } from "@/lib/admin/queries";
+import { DailyRecordsTable } from "@/components/admin/daily-records-table";
+import { ManualAttendanceForm } from "@/components/admin/manual-attendance-form";
 import {
   AdminShell,
-  DataTable,
   SectionBlock,
 } from "@/components/layout/admin-shell";
-import { ManualAttendanceForm } from "@/components/admin/manual-attendance-form";
-import { statusLabel, statusVariant } from "@/lib/attendance/status";
-import { Badge } from "@/components/ui/badge";
 import { formatJstDateKey } from "@/lib/time/dates";
 
 export default async function DailyPage() {
   const session = await requireAdminSession();
   const period = await getClosingPeriod();
+  const todayKey = formatJstDateKey(new Date());
   const [employees, stores, { records }] = await Promise.all([
     getAdminEmployees(session),
     getAdminStores(session),
@@ -28,8 +27,14 @@ export default async function DailyPage() {
   ]);
 
   const gasPreview = records.find(
-    (record) => record.clockOut && record.actualDecimal != null,
+    (record) =>
+      record.date === todayKey &&
+      record.clockOut &&
+      record.actualDecimal != null,
   );
+
+  const defaultStoreId =
+    session.role === "MANAGER" && session.storeId ? session.storeId : null;
 
   return (
     <AdminShell
@@ -50,56 +55,15 @@ export default async function DailyPage() {
           </SectionBlock>
         )}
 
-        <div className="flex flex-wrap gap-2">
-          {stores.map((store) => (
-            <Badge key={store.id} variant="outline">
-              {store.name}
-            </Badge>
-          ))}
-        </div>
-
         <SectionBlock title="日次一覧">
-          <DataTable
-            headers={[
-              "日付",
-              "従業員",
-              "店舗",
-              "出社",
-              "休憩",
-              "退社",
-              "労働",
-              "実働",
-              "状態",
-              "セグメント",
-            ]}
-            rows={
-              records.length > 0
-                ? records.map((record) => [
-                    record.dateLabel,
-                    record.employeeName,
-                    record.storeName,
-                    record.clockIn ?? "—",
-                    record.breakTime ?? "—",
-                    record.clockOut ?? "—",
-                    record.workHours ?? "—",
-                    record.actualDecimal?.toString() ?? "—",
-                    <Badge key={record.id} variant={statusVariant(record.status)}>
-                      {statusLabel(record.status)}
-                    </Badge>,
-                    <span
-                      key={`${record.id}-seg`}
-                      className="text-xs text-muted-foreground"
-                    >
-                      {record.segments}
-                      {record.hasCorrection && (
-                        <Badge variant="warning" className="ml-2">
-                          申請中
-                        </Badge>
-                      )}
-                    </span>,
-                  ])
-                : [["（データなし）", "—", "—", "—", "—", "—", "—", "—", "—", "—"]]
-            }
+          <p className="mb-3 text-xs text-muted-foreground">
+            初期表示は今日の勤務分です。店舗列は実際に働いた店舗を表示します。
+          </p>
+          <DailyRecordsTable
+            records={records}
+            stores={stores}
+            defaultDate={todayKey}
+            defaultStoreId={defaultStoreId}
           />
         </SectionBlock>
 
