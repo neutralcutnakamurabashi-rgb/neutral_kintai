@@ -33,6 +33,16 @@ export type DashboardStats = {
   breakCount: number;
   offCount: number;
   pendingCorrectionCount: number;
+  unclosedSessionCount: number;
+};
+
+export type UnclosedSessionRow = {
+  employeeId: string;
+  employeeName: string;
+  workDateKey: string;
+  workDateLabel: string;
+  clockIn: string;
+  storeName: string;
 };
 
 export type DailyRecord = {

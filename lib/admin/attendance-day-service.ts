@@ -302,6 +302,135 @@ export async function patchActiveAttendance(
   };
 }
 
+export async function closeActiveAttendance(
+  reviewer: SessionUser,
+  input: {
+    employeeId: string;
+    workDate: string;
+    clockOut: string;
+  },
+): Promise<
+  | { ok: true; message: string }
+  | { ok: false; error: string; status: number }
+> {
+  const access = await assertOwnerCanEditAttendance(reviewer);
+  if (!access.ok) return access;
+
+  const dateCheck = validateWorkDateInPeriod(
+    input.workDate,
+    access.period.startDate,
+    access.period.endDate,
+  );
+  if (!dateCheck.ok) return dateCheck;
+
+  const clockOutCheck = validateTimeValue(input.clockOut, "退社");
+  if (!clockOutCheck.ok) return clockOutCheck;
+
+  const employeeCheck = await assertActiveEmployee(input.employeeId);
+  if (!employeeCheck.ok) return employeeCheck;
+
+  const computed = await buildEffectiveWorkSession(
+    input.employeeId,
+    input.workDate,
+  );
+  if (!computed?.startedAt) {
+    return { ok: false, error: "この日の出勤打刻がありません", status: 400 };
+  }
+  if (computed.endedAt) {
+    return {
+      ok: false,
+      error: "退勤済みの日は「修正」または「詳細修正」を使ってください",
+      status: 400,
+    };
+  }
+  if (computed.status === "on_break") {
+    return {
+      ok: false,
+      error: "休憩中の記録があります。詳細修正で対応してください",
+      status: 400,
+    };
+  }
+  if (computed.status === "moving") {
+    return {
+      ok: false,
+      error: "移動中の記録があります。詳細修正で対応してください",
+      status: 400,
+    };
+  }
+
+  const storeId =
+    computed.activeStoreId ??
+    computed.segments.find((segment) => segment.type === "WORK" && segment.storeId)
+      ?.storeId;
+  if (!storeId) {
+    return { ok: false, error: "退勤する店舗を特定できません", status: 400 };
+  }
+
+  const clockOutAt = parseTimeOnDate(input.workDate, input.clockOut);
+  const { start, end } = getJstDayBounds(input.workDate);
+  const entries = await prisma.timeEntry.findMany({
+    where: {
+      employeeId: input.employeeId,
+      recordedAt: { gte: start, lt: end },
+    },
+    orderBy: { recordedAt: "asc" },
+  });
+
+  const lastEntry = entries.at(-1);
+  if (!lastEntry || clockOutAt <= lastEntry.recordedAt) {
+    return {
+      ok: false,
+      error: "退社時刻は最後の打刻より後にしてください",
+      status: 400,
+    };
+  }
+
+  const deviceLabel = buildManualDeviceLabel(reviewer.userId);
+
+  await prisma.$transaction(async (tx) => {
+    await tx.timeEntry.create({
+      data: {
+        employeeId: input.employeeId,
+        storeId,
+        type: "CLOCK_OUT",
+        recordedAt: clockOutAt,
+        deviceLabel,
+      },
+    });
+
+    await tx.auditLog.create({
+      data: {
+        userId: reviewer.userId,
+        actorName: reviewer.displayName,
+        action: "ATTENDANCE_ACTIVE_CLOSE",
+        target: `${employeeCheck.employee.fullName} / ${input.workDate}`,
+        detail: input.clockOut,
+      },
+    });
+  });
+
+  const { syncWorkSessionForEmployeeDate } = await import(
+    "@/lib/time/sync-session"
+  );
+  const synced = await syncWorkSessionForEmployeeDate(
+    input.employeeId,
+    input.workDate,
+  );
+
+  if (!synced?.endedAt) {
+    return {
+      ok: false,
+      error: "退社の反映に失敗しました。入力内容を確認してください",
+      status: 500,
+    };
+  }
+
+  return {
+    ok: true,
+    message: `${employeeCheck.employee.fullName} の ${input.workDate} に退社 ${input.clockOut} を登録しました`,
+  };
+}
+
 export async function saveSegmentAttendance(
   reviewer: SessionUser,
   input: {

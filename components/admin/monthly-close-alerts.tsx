@@ -1,16 +1,19 @@
 import Link from "next/link";
 
+import type { UnclosedSessionRow } from "@/lib/admin/types";
 import { Button } from "@/components/ui/button";
 
 export function MonthlyCloseAlerts({
   pendingCorrections,
   pendingCorrectionsGlobal,
+  unclosedSessions,
   isOwner,
   hasSpreadsheetUrl,
   periodOpen,
 }: {
   pendingCorrections: number;
   pendingCorrectionsGlobal: number;
+  unclosedSessions: UnclosedSessionRow[];
   isOwner: boolean;
   hasSpreadsheetUrl: boolean;
   periodOpen: boolean;
@@ -23,6 +26,7 @@ export function MonthlyCloseAlerts({
     title: string;
     body: string;
     href?: string;
+    actionLabel?: string;
   }> = [];
 
   if (isOwner && pendingCorrectionsGlobal > 0) {
@@ -40,6 +44,20 @@ export function MonthlyCloseAlerts({
       title: `承認待ちの修正申請が ${pendingCorrections} 件あります`,
       body: "確定前に対応してください。",
       href: "/admin/corrections",
+    });
+  }
+
+  if (unclosedSessions.length > 0) {
+    alerts.push({
+      key: "unclosed-sessions",
+      tone: "warning",
+      title: `退勤未入力の勤務日が ${unclosedSessions.length} 件あります`,
+      body: `確定前に対応してください。例: ${unclosedSessions
+        .slice(0, 3)
+        .map((session) => `${session.workDateLabel} ${session.employeeName}`)
+        .join("、")}${unclosedSessions.length > 3 ? " ほか" : ""}。勤務一覧の「退社を入力」から修正できます。`,
+      href: "/admin/monthly",
+      actionLabel: "月次集計を開く",
     });
   }
 
@@ -81,7 +99,7 @@ export function MonthlyCloseAlerts({
             {alert.href && (
               <Link href={alert.href}>
                 <Button size="sm" variant="outline">
-                  修正申請を開く
+                  {alert.actionLabel ?? "修正申請を開く"}
                 </Button>
               </Link>
             )}

@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { ActiveAttendanceEditor } from "@/components/admin/active-attendance-editor";
+import { ActiveClockOutEditor } from "@/components/admin/active-clock-out-editor";
 import { ManualAttendanceEditor } from "@/components/admin/manual-attendance-editor";
 import { SegmentAttendanceEditor } from "@/components/admin/segment-attendance-editor";
 import { SectionBlock } from "@/components/layout/admin-shell";
@@ -15,6 +16,7 @@ import { cn } from "@/lib/utils";
 type EditMode =
   | { kind: "edit"; row: DailyRecord }
   | { kind: "active-edit"; row: DailyRecord }
+  | { kind: "active-close"; row: DailyRecord }
   | { kind: "segment-edit"; row: DailyRecord }
   | { kind: "add" }
   | null;
@@ -199,7 +201,9 @@ export function MonthlySummariesTable({
                   ? "勤務日を追加"
                   : editMode.kind === "active-edit"
                     ? "店舗・出社を修正（勤務中）"
-                    : editMode.kind === "segment-edit"
+                    : editMode.kind === "active-close"
+                      ? "退社を入力（勤務中）"
+                      : editMode.kind === "segment-edit"
                       ? "詳細修正（移動込み）"
                       : "勤怠を修正"}
               </p>
@@ -215,6 +219,14 @@ export function MonthlySummariesTable({
                   }
                   initialClockIn={editMode.row.clockIn ?? "09:00"}
                   hasStoreMove={editMode.row.hasStoreMove}
+                  onCancel={() => setEditMode(null)}
+                />
+              ) : editMode.kind === "active-close" ? (
+                <ActiveClockOutEditor
+                  key={`close-${editMode.row.id}`}
+                  employeeId={selectedSummary.employeeId}
+                  workDate={editMode.row.date}
+                  initialClockIn={editMode.row.clockIn ?? "09:00"}
                   onCancel={() => setEditMode(null)}
                 />
               ) : editMode.kind === "segment-edit" ? (
@@ -326,16 +338,28 @@ export function MonthlySummariesTable({
                           <td className="px-4 py-2.5">
                             <div className="flex flex-wrap gap-1">
                               {row.isActive ? (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={() =>
-                                    setEditMode({ kind: "active-edit", row })
-                                  }
-                                >
-                                  店舗・出社
-                                </Button>
+                                <>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() =>
+                                      setEditMode({ kind: "active-edit", row })
+                                    }
+                                  >
+                                    店舗・出社
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() =>
+                                      setEditMode({ kind: "active-close", row })
+                                    }
+                                  >
+                                    退社を入力
+                                  </Button>
+                                </>
                               ) : (
                                 <>
                                   {!row.hasStoreMove && (

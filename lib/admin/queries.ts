@@ -29,6 +29,7 @@ import {
 import { sumPaidLeaveUsageInPeriod } from "@/lib/paid-leave/balance";
 import { formatLeaveDaysShort } from "@/lib/paid-leave/format";
 import { EMPLOYEE_ORDER_BY } from "@/lib/employee/sort-order";
+import { getUnclosedSessionCount } from "@/lib/admin/open-sessions";
 import {
   formatJstDateKey,
   formatJstDateLabel,
@@ -104,7 +105,8 @@ export async function getDashboardData(session: SessionUser): Promise<{
   const employees = await getAdminEmployees(session);
   const storeNames = await getStoreNameMap();
 
-  const [pendingCorrectionCount, paidLeaveToday] = await Promise.all([
+  const [pendingCorrectionCount, paidLeaveToday, unclosedSessionCount] =
+    await Promise.all([
     prisma.correction.count({
       where: { ...correctionWhereForSession(session), status: "PENDING" },
     }),
@@ -112,6 +114,7 @@ export async function getDashboardData(session: SessionUser): Promise<{
       where: { leaveDate: new Date(`${todayKey}T00:00:00.000Z`) },
       select: { employeeId: true },
     }),
+    getUnclosedSessionCount(session),
   ]);
 
   const paidLeaveSet = new Set(paidLeaveToday.map((item) => item.employeeId));
@@ -164,6 +167,7 @@ export async function getDashboardData(session: SessionUser): Promise<{
       (row) => row.status === "off" && row.segment === "未出勤",
     ).length,
     pendingCorrectionCount,
+    unclosedSessionCount,
   };
 
   return { todayLabel: formatTodayLabel(), stats, rows };

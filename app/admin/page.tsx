@@ -5,21 +5,24 @@ import {
   getClosingPeriod,
 } from "@/lib/admin/context";
 import { getDashboardData } from "@/lib/admin/queries";
+import { getUnclosedSessions } from "@/lib/admin/open-sessions";
 import {
   AdminShell,
   DataTable,
   SectionBlock,
   StatCard,
 } from "@/components/layout/admin-shell";
+import { UnclosedSessionsAlert } from "@/components/admin/unclosed-sessions-alert";
 import { statusLabel, statusVariant } from "@/lib/attendance/status";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
 export default async function AdminDashboardPage() {
   const session = await requireAdminSession();
-  const [period, dashboard] = await Promise.all([
+  const [period, dashboard, unclosedSessions] = await Promise.all([
     getClosingPeriod(),
     getDashboardData(session),
+    getUnclosedSessions(session),
   ]);
 
   return (
@@ -36,6 +39,8 @@ export default async function AdminDashboardPage() {
       }
     >
       <div className="space-y-8">
+        <UnclosedSessionsAlert sessions={unclosedSessions} />
+
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
             label="出勤中"
