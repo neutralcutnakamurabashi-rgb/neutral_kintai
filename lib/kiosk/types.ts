@@ -36,4 +36,5 @@ export type KioskOpenSession = {
 export type KioskVerifyPinResult = {
   ok: true;
   openSession: KioskOpenSession | null;
+  openSessions: KioskOpenSession[];
 };

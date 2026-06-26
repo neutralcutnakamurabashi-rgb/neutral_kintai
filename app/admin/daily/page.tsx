@@ -58,12 +58,16 @@ export default async function DailyPage() {
         <SectionBlock title="日次一覧">
           <p className="mb-3 text-xs text-muted-foreground">
             初期表示は今日の勤務分です。店舗列は実際に働いた店舗を表示します。
+            {session.role === "OWNER" && period.status === "open" && (
+              <> 退勤未入力の行は「退社を入力」から修正できます。</>
+            )}
           </p>
           <DailyRecordsTable
             records={records}
             stores={stores}
             defaultDate={todayKey}
             defaultStoreId={defaultStoreId}
+            canEdit={session.role === "OWNER" && period.status === "open"}
           />
         </SectionBlock>
 

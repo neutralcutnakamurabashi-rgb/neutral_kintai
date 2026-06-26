@@ -11,6 +11,7 @@ import {
   exportGasSheets,
   formatGasExportDetail,
 } from "@/lib/sheets/gas-export";
+import { getGlobalUnclosedSessionCount } from "@/lib/admin/open-sessions";
 import { hasSheetsCredentials, resolveSpreadsheetId } from "@/lib/sheets/client";
 import { nextClosingPeriod } from "@/lib/monthly/period";
 import { EMPLOYEE_ORDER_BY } from "@/lib/employee/sort-order";
@@ -69,6 +70,15 @@ export async function closeMonthlyPeriod(
     return {
       ok: false,
       error: `承認待ちの修正申請が${pendingCorrections}件あります。確定前に処理してください。`,
+      status: 409,
+    };
+  }
+
+  const unclosedSessions = await getGlobalUnclosedSessionCount();
+  if (unclosedSessions > 0) {
+    return {
+      ok: false,
+      error: `退勤未入力の勤務日が${unclosedSessions}件あります。確定前に対応してください。`,
       status: 409,
     };
   }

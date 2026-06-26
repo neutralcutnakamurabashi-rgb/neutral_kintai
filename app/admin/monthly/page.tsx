@@ -9,7 +9,7 @@ import {
   getMonthlySummaries,
   getPendingCorrectionCount,
 } from "@/lib/admin/queries";
-import { getUnclosedSessions } from "@/lib/admin/open-sessions";
+import { getUnclosedSessions, getGlobalUnclosedSessionCount } from "@/lib/admin/open-sessions";
 import {
   AdminShell,
   SectionBlock,
@@ -29,7 +29,7 @@ export default async function MonthlyPage() {
   const session = await requireAdminSession();
   const period = await getClosingPeriod();
   const serviceAccountEmail = getServiceAccountEmail();
-  const [summaries, dailyByEmployee, stores, pendingCorrections, pendingCorrectionsGlobal, unclosedSessions] =
+  const [summaries, dailyByEmployee, stores, pendingCorrections, pendingCorrectionsGlobal, unclosedSessions, unclosedSessionCountGlobal] =
     await Promise.all([
       getMonthlySummaries(session),
       getMonthlyDailyRecordsByEmployee(session),
@@ -37,6 +37,7 @@ export default async function MonthlyPage() {
       getPendingCorrectionCount(session),
       getGlobalPendingCorrectionCount(),
       getUnclosedSessions(session),
+      getGlobalUnclosedSessionCount(),
     ]);
   const hasSpreadsheetUrl = !!period.gasSpreadsheetId;
   const lastClosedPeriod = await prisma.monthlyClose.findFirst({
@@ -66,6 +67,7 @@ export default async function MonthlyPage() {
             periodEnd={period.end}
             hasSpreadsheetUrl={hasSpreadsheetUrl}
             pendingCorrectionsGlobal={pendingCorrectionsGlobal}
+            unclosedSessionCount={unclosedSessionCountGlobal}
           />
           {lastClosedPeriod && (
             <MonthlyGasSyncButton

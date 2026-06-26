@@ -57,6 +57,7 @@ export function MonthlyCloseButton({
   periodEnd,
   hasSpreadsheetUrl,
   pendingCorrectionsGlobal,
+  unclosedSessionCount,
 }: {
   disabled: boolean;
   isOwner: boolean;
@@ -65,12 +66,14 @@ export function MonthlyCloseButton({
   periodEnd: string;
   hasSpreadsheetUrl: boolean;
   pendingCorrectionsGlobal: number;
+  unclosedSessionCount: number;
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
 
   const blockedByPending = pendingCorrectionsGlobal > 0;
+  const blockedByUnclosed = unclosedSessionCount > 0;
 
   async function handleClose() {
     const confirmLines = [
@@ -136,7 +139,7 @@ export function MonthlyCloseButton({
     <div className="flex flex-col items-end gap-1">
       <Button
         size="sm"
-        disabled={disabled || loading || blockedByPending}
+        disabled={disabled || loading || blockedByPending || blockedByUnclosed}
         onClick={handleClose}
       >
         {loading ? "確定中…" : "確定してGAS連携"}
@@ -144,6 +147,11 @@ export function MonthlyCloseButton({
       {blockedByPending && !disabled && (
         <p className="max-w-xs text-right text-xs text-destructive">
           承認待ち {pendingCorrectionsGlobal} 件のため確定できません
+        </p>
+      )}
+      {!blockedByPending && blockedByUnclosed && !disabled && (
+        <p className="max-w-xs text-right text-xs text-destructive">
+          退勤未入力 {unclosedSessionCount} 件のため確定できません
         </p>
       )}
       {feedback && (

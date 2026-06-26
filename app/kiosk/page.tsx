@@ -91,6 +91,7 @@ export default function KioskPage() {
   const [todayLog, setTodayLog] = useState<KioskTodayLog | null>(null);
   const [todayLogLoading, setTodayLogLoading] = useState(false);
   const [openSession, setOpenSession] = useState<KioskOpenSession | null>(null);
+  const [openSessions, setOpenSessions] = useState<KioskOpenSession[]>([]);
   const [correctionReturnScreen, setCorrectionReturnScreen] =
     useState<Screen>("actions");
   const [lastClockInMessage, setLastClockInMessage] = useState<string | null>(
@@ -197,8 +198,18 @@ export default function KioskPage() {
     setCorrectionContext(null);
     setTodayLog(null);
     setOpenSession(null);
+    setOpenSessions([]);
     setCorrectionReturnScreen("actions");
     setLastClockInMessage(null);
+  }
+
+  function applyOpenSessionData(data: {
+    openSession?: KioskOpenSession | null;
+    openSessions?: KioskOpenSession[];
+  }) {
+    const sessions = data.openSessions ?? [];
+    setOpenSessions(sessions);
+    setOpenSession(data.openSession ?? null);
   }
 
   async function refreshOpenSession(employeeId: string, pinValue: string) {
@@ -211,9 +222,10 @@ export default function KioskPage() {
       const data = (await res.json()) as {
         ok?: boolean;
         openSession?: KioskOpenSession | null;
+        openSessions?: KioskOpenSession[];
       };
       if (data.ok) {
-        setOpenSession(data.openSession ?? null);
+        applyOpenSessionData(data);
       }
     } catch {
       // ignore
@@ -260,10 +272,10 @@ export default function KioskPage() {
     if (!selectedEmployee || !pin || !currentStoreId) return;
 
     const targetWorkDateKey = options?.workDateKey ?? openSession?.workDateKey;
-    const correctionStoreId =
-      targetWorkDateKey && openSession?.workDateKey === targetWorkDateKey
-        ? openSession.storeId
-        : currentStoreId;
+    const targetSession = targetWorkDateKey
+      ? openSessions.find((session) => session.workDateKey === targetWorkDateKey)
+      : openSession;
+    const correctionStoreId = targetSession?.storeId ?? currentStoreId;
 
     setCorrectionLoading(true);
     try {
@@ -415,9 +427,10 @@ export default function KioskPage() {
       const data = (await res.json()) as {
         ok?: boolean;
         openSession?: KioskOpenSession | null;
+        openSessions?: KioskOpenSession[];
       };
       if (data.ok) {
-        setOpenSession(data.openSession ?? null);
+        applyOpenSessionData(data);
         setScreen("actions");
         void fetchTodayLog(selectedEmployee.id, pinValue);
       } else {
@@ -690,6 +703,7 @@ export default function KioskPage() {
             {openSession && (
               <OpenSessionBanner
                 openSession={openSession}
+                openSessions={openSessions}
                 onRequestCorrection={() =>
                   void openCorrection({
                     workDateKey: openSession.workDateKey,
@@ -798,6 +812,11 @@ export default function KioskPage() {
                 出社 {openSession.clockIn} のまま退勤打刻がありません。
                 退勤時刻を修正申請してください。
               </p>
+              {openSessions.length > 1 && (
+                <p className="mt-2 text-xs text-amber-900/80">
+                  ほか {openSessions.length - 1} 件の未退勤日があります。古い日から順にお願いします。
+                </p>
+              )}
             </div>
 
             <button
@@ -1023,9 +1042,11 @@ const actionButtonTones = {
 
 function OpenSessionBanner({
   openSession,
+  openSessions,
   onRequestCorrection,
 }: {
   openSession: KioskOpenSession;
+  openSessions: KioskOpenSession[];
   onRequestCorrection: () => void;
 }) {
   if (openSession.pendingClockOutCorrection) {
@@ -1034,6 +1055,11 @@ function OpenSessionBanner({
         <p className="font-medium">
           {openSession.workDateLabel}の退勤修正は承認待ちです
         </p>
+        {openSessions.length > 1 && (
+          <p className="mt-1 text-xs text-sky-900/80">
+            未退勤の勤務日がほか {openSessions.length - 1} 件あります。
+          </p>
+        )}
         <p className="mt-1 text-xs text-sky-900/80">
           店長の承認後に反映されます。本日の打刻は通常どおり行えます。
         </p>
@@ -1043,12 +1069,34 @@ function OpenSessionBanner({
 
   return (
     <div className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-      <p className="font-medium">
-        {openSession.workDateLabel}の退勤が未入力です（出社 {openSession.clockIn}）
-      </p>
-      <p className="mt-1 text-xs text-amber-900/80">
-        出勤後に退勤時刻の修正申請をお願いします。
-      </p>
+      {openSessions.length > 1 ? (
+        <>
+          <p className="font-medium">
+            退勤未入力の勤務日があります（{openSessions.length}件）
+          </p>
+          <ul className="mt-2 space-y-1 text-xs text-amber-900/80">
+            {openSessions.map((session) => (
+              <li key={session.workDateKey}>
+                {session.workDateKey === openSession.workDateKey ? "→ " : "　"}
+                {session.workDateLabel}（出社 {session.clockIn}）
+                {session.pendingClockOutCorrection && " — 承認待ち"}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-amber-900/80">
+            古い日から順に修正申請をお願いします。
+          </p>
+        </>
+      ) : (
+        <>
+          <p className="font-medium">
+            {openSession.workDateLabel}の退勤が未入力です（出社 {openSession.clockIn}）
+          </p>
+          <p className="mt-1 text-xs text-amber-900/80">
+            出勤後に退勤時刻の修正申請をお願いします。
+          </p>
+        </>
+      )}
       <button
         type="button"
         onClick={onRequestCorrection}

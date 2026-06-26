@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { verifyPin } from "@/lib/auth/password";
-import { findKioskOpenSession } from "@/lib/kiosk/open-session";
+import { findKioskOpenSession, findKioskOpenSessions } from "@/lib/kiosk/open-session";
 import { prisma } from "@/lib/prisma";
 
 export async function POST(request: Request) {
@@ -37,9 +37,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false }, { status: 401 });
     }
 
-    const openSession = await findKioskOpenSession(employeeId);
+    const [openSession, openSessions] = await Promise.all([
+      findKioskOpenSession(employeeId),
+      findKioskOpenSessions(employeeId),
+    ]);
 
-    return NextResponse.json({ ok: true, openSession });
+    return NextResponse.json({ ok: true, openSession, openSessions });
   } catch {
     return NextResponse.json({ ok: false }, { status: 500 });
   }

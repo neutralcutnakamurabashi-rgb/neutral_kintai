@@ -1,3 +1,5 @@
+import type { Prisma } from "@prisma/client";
+
 import type { SessionUser } from "@/lib/auth/types";
 import {
   employeeWhereForSession,
@@ -8,8 +10,8 @@ import { formatJstDateKey, formatJstDateLabel, formatJstTime, parseWorkDate } fr
 import { buildEffectiveWorkSession } from "@/lib/time/sync-session";
 import { prisma } from "@/lib/prisma";
 
-export async function getUnclosedSessions(
-  session: SessionUser,
+async function loadUnclosedSessions(
+  employeeWhere: Prisma.EmployeeWhereInput,
 ): Promise<UnclosedSessionRow[]> {
   const period = await getClosingPeriod();
   if (!period.id) return [];
@@ -28,7 +30,7 @@ export async function getUnclosedSessions(
         lte: periodEnd,
         lt: todayDate,
       },
-      employee: employeeWhereForSession(session),
+      employee: employeeWhere,
     },
     include: {
       employee: { select: { fullName: true } },
@@ -68,6 +70,17 @@ export async function getUnclosedSessions(
   }
 
   return rows;
+}
+
+export async function getUnclosedSessions(
+  session: SessionUser,
+): Promise<UnclosedSessionRow[]> {
+  return loadUnclosedSessions(employeeWhereForSession(session));
+}
+
+export async function getGlobalUnclosedSessionCount(): Promise<number> {
+  const rows = await loadUnclosedSessions({ isActive: true });
+  return rows.length;
 }
 
 export async function getUnclosedSessionCount(

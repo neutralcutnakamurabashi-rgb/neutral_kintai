@@ -14,7 +14,7 @@ import {
 } from "@/lib/corrections/mappers";
 import type { CorrectionContext, CorrectionListItem } from "@/lib/corrections/types";
 import { minutesToDisplay } from "@/lib/corrections";
-import { findKioskOpenSession } from "@/lib/kiosk/open-session";
+import { findKioskOpenSessions } from "@/lib/kiosk/open-session";
 import {
   applyApprovedCorrections,
   previewCorrectionImpact,
@@ -137,8 +137,11 @@ async function resolveKioskCorrectionTarget(input: {
   | { error: string; status: number }
 > {
   if (input.workDateKey) {
-    const openSession = await findKioskOpenSession(input.employeeId);
-    if (!openSession || openSession.workDateKey !== input.workDateKey) {
+    const openSessions = await findKioskOpenSessions(input.employeeId);
+    const openSession = openSessions.find(
+      (session) => session.workDateKey === input.workDateKey,
+    );
+    if (!openSession) {
       return { error: "未退勤の勤務日が見つかりません", status: 400 };
     }
     if (openSession.pendingClockOutCorrection) {

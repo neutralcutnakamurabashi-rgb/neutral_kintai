@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
+import { ActiveClockOutEditor } from "@/components/admin/active-clock-out-editor";
 import { DataTable } from "@/components/layout/admin-shell";
 import { statusLabel, statusVariant } from "@/lib/attendance/status";
 import { Badge } from "@/components/ui/badge";
@@ -13,14 +14,17 @@ export function DailyRecordsTable({
   stores,
   defaultDate,
   defaultStoreId,
+  canEdit = false,
 }: {
   records: DailyRecord[];
   stores: AdminStore[];
   defaultDate: string;
   defaultStoreId: string | null;
+  canEdit?: boolean;
 }) {
   const [dateFilter, setDateFilter] = useState(defaultDate);
   const [storeFilter, setStoreFilter] = useState(defaultStoreId ?? "all");
+  const [closeTarget, setCloseTarget] = useState<DailyRecord | null>(null);
 
   const filteredRecords = useMemo(() => {
     return records.filter((record) => {
@@ -29,6 +33,20 @@ export function DailyRecordsTable({
       return true;
     });
   }, [records, dateFilter, storeFilter]);
+
+  const headers = [
+    "日付",
+    "従業員",
+    "店舗",
+    "出社",
+    "休憩",
+    "退社",
+    "労働",
+    "実働",
+    "状態",
+    "セグメント",
+    ...(canEdit ? ["操作"] : []),
+  ];
 
   return (
     <div className="space-y-4">
@@ -64,6 +82,7 @@ export function DailyRecordsTable({
           onClick={() => {
             setDateFilter(defaultDate);
             setStoreFilter(defaultStoreId ?? "all");
+            setCloseTarget(null);
           }}
         >
           今日に戻す
@@ -73,46 +92,79 @@ export function DailyRecordsTable({
         </p>
       </div>
 
+      {closeTarget && (
+        <div className="rounded-xl bg-muted/30 p-4 ring-1 ring-foreground/10">
+          <p className="mb-3 text-sm font-medium">
+            退社を入力 — {closeTarget.employeeName} / {closeTarget.dateLabel}
+          </p>
+          <ActiveClockOutEditor
+            key={closeTarget.id}
+            employeeId={closeTarget.employeeId}
+            workDate={closeTarget.date}
+            initialClockIn={closeTarget.clockIn ?? "09:00"}
+            onCancel={() => setCloseTarget(null)}
+          />
+        </div>
+      )}
+
       <DataTable
-        headers={[
-          "日付",
-          "従業員",
-          "店舗",
-          "出社",
-          "休憩",
-          "退社",
-          "労働",
-          "実働",
-          "状態",
-          "セグメント",
-        ]}
+        headers={headers}
         rows={
           filteredRecords.length > 0
-            ? filteredRecords.map((record) => [
-                record.dateLabel,
-                record.employeeName,
-                record.storeName,
-                record.clockIn ?? "—",
-                record.breakTime ?? "—",
-                record.clockOut ?? "—",
-                record.workHours ?? "—",
-                record.actualDecimal?.toString() ?? "—",
-                <Badge key={record.id} variant={statusVariant(record.status)}>
-                  {statusLabel(record.status)}
-                </Badge>,
-                <span
-                  key={`${record.id}-seg`}
-                  className="text-xs text-muted-foreground"
-                >
-                  {record.segments}
-                  {record.hasCorrection && (
-                    <Badge variant="warning" className="ml-2">
-                      申請中
-                    </Badge>
-                  )}
-                </span>,
-              ])
-            : [["（該当なし）", "—", "—", "—", "—", "—", "—", "—", "—", "—"]]
+            ? filteredRecords.map((record) => {
+                const cells: ReactNode[] = [
+                  record.dateLabel,
+                  record.employeeName,
+                  record.storeName,
+                  record.clockIn ?? "—",
+                  record.breakTime ?? "—",
+                  record.clockOut ?? "—",
+                  record.workHours ?? "—",
+                  record.actualDecimal?.toString() ?? "—",
+                  <Badge key={record.id} variant={statusVariant(record.status)}>
+                    {statusLabel(record.status)}
+                  </Badge>,
+                  <span
+                    key={`${record.id}-seg`}
+                    className="text-xs text-muted-foreground"
+                  >
+                    {record.segments}
+                    {record.hasCorrection && (
+                      <Badge variant="warning" className="ml-2">
+                        申請中
+                      </Badge>
+                    )}
+                  </span>,
+                ];
+
+                if (canEdit) {
+                  cells.push(
+                    record.isActive ? (
+                      <Button
+                        key={`${record.id}-action`}
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setCloseTarget(record)}
+                      >
+                        退社を入力
+                      </Button>
+                    ) : (
+                      <span key={`${record.id}-action`} className="text-muted-foreground">
+                        —
+                      </span>
+                    ),
+                  );
+                }
+
+                return cells;
+              })
+            : [
+                [
+                  "（該当なし）",
+                  ...Array.from({ length: headers.length - 1 }, () => "—"),
+                ],
+              ]
         }
       />
     </div>
