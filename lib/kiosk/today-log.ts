@@ -17,6 +17,7 @@ import {
 } from "@/lib/time/dates";
 import { parseMoveToStoreId } from "@/lib/time/parse-entry";
 import { buildEffectiveWorkSession } from "@/lib/time/sync-session";
+import { getEmployeeTodaySales } from "@/lib/sales/kiosk-service";
 import { prisma } from "@/lib/prisma";
 
 export type KioskTodayLogEntry = {
@@ -32,6 +33,10 @@ export type KioskTodayLog = {
   entries: KioskTodayLogEntry[];
   allowedPunchTypes: KioskPunchType[];
   alert?: string;
+  todaySales?: {
+    amount: number;
+    customerCount: number;
+  } | null;
 };
 
 export type KioskTodayLogResult =
@@ -102,7 +107,7 @@ export async function getKioskTodayLog(
   const workDateKey = formatJstDateKey(new Date());
   const { start, end } = getJstDayBounds(workDateKey);
 
-  const [entries, stores, computed, rawEntries] = await Promise.all([
+  const [entries, stores, computed, rawEntries, todaySales] = await Promise.all([
     prisma.timeEntry.findMany({
       where: {
         employeeId,
@@ -114,6 +119,7 @@ export async function getKioskTodayLog(
     prisma.store.findMany({ select: { id: true, name: true } }),
     buildEffectiveWorkSession(employeeId, workDateKey),
     loadTodayTimeEntries(employeeId, workDateKey),
+    getEmployeeTodaySales(employeeId, workDateKey),
   ]);
 
   const punchContext = buildPunchContext(rawEntries);
@@ -153,6 +159,12 @@ export async function getKioskTodayLog(
       entries: logEntries,
       allowedPunchTypes,
       alert: buildAlert(status),
+      todaySales: todaySales
+        ? {
+            amount: todaySales.amount,
+            customerCount: todaySales.customerCount,
+          }
+        : null,
     },
   };
 }

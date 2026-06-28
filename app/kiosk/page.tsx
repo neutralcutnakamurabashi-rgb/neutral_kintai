@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeftRight,
+  Banknote,
   ClipboardEdit,
   Coffee,
   LogIn,
@@ -36,6 +37,7 @@ import { TimeAdjuster, ValueDiff } from "@/components/kiosk/correction-inputs";
 import { ReasonSelect } from "@/components/kiosk/reason-select";
 import { TodayPunchLog } from "@/components/kiosk/today-punch-log";
 import type { CorrectionContext } from "@/lib/corrections/types";
+import { formatSalesYen } from "@/lib/sales/format";
 import { cn } from "@/lib/utils";
 
 type Screen =
@@ -44,7 +46,8 @@ type Screen =
   | "actions"
   | "move-store"
   | "correction"
-  | "missed-clockout";
+  | "missed-clockout"
+  | "sales";
 
 const PIN_LENGTH = 4;
 
@@ -97,6 +100,9 @@ export default function KioskPage() {
   const [lastClockInMessage, setLastClockInMessage] = useState<string | null>(
     null,
   );
+  const [salesAmount, setSalesAmount] = useState("");
+  const [salesCustomers, setSalesCustomers] = useState("");
+  const [salesSubmitting, setSalesSubmitting] = useState(false);
   const [now, setNow] = useState(() => formatPunchTime(new Date()));
   const [todayLabel, setTodayLabel] = useState(() => formatKioskDate(new Date()));
 
@@ -201,6 +207,8 @@ export default function KioskPage() {
     setOpenSessions([]);
     setCorrectionReturnScreen("actions");
     setLastClockInMessage(null);
+    setSalesAmount("");
+    setSalesCustomers("");
   }
 
   function applyOpenSessionData(data: {
@@ -262,6 +270,48 @@ export default function KioskPage() {
 
   function isPunchAllowed(type: KioskPunchType): boolean {
     return allowedPunchTypes.includes(type);
+  }
+
+  const canEnterSales = Boolean(todayLog?.entries.length);
+
+  function openSalesScreen() {
+    const existing = todayLog?.todaySales;
+    setSalesAmount(existing ? String(existing.amount) : "");
+    setSalesCustomers(existing ? String(existing.customerCount) : "");
+    setScreen("sales");
+  }
+
+  async function submitSales(event: React.FormEvent) {
+    event.preventDefault();
+    if (!selectedEmployee || !pin || salesSubmitting) return;
+
+    setSalesSubmitting(true);
+    try {
+      const res = await fetch("/api/kiosk/sales", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          employeeId: selectedEmployee.id,
+          pin,
+          amount: Number(salesAmount),
+          customerCount: Number(salesCustomers),
+        }),
+      });
+      const data = (await res.json()) as { message?: string; error?: string };
+
+      if (!res.ok) {
+        showToast(selectedEmployee.name, data.error ?? "保存に失敗しました");
+        return;
+      }
+
+      showToast(selectedEmployee.name, data.message ?? "売上を記録しました");
+      await fetchTodayLog(selectedEmployee.id, pin);
+      setScreen("actions");
+    } catch {
+      showToast(selectedEmployee.name, "通信エラーが発生しました");
+    } finally {
+      setSalesSubmitting(false);
+    }
   }
 
   async function openCorrection(options?: {
@@ -761,7 +811,25 @@ export default function KioskPage() {
               />
             </div>
 
-            <div className="mt-6 w-full border-t border-border pt-6">
+            <div className="mt-6 w-full border-t border-border pt-6 space-y-3">
+              {todayLog?.todaySales && (
+                <p className="text-center text-xs text-muted-foreground">
+                  今日の売上: {formatSalesYen(todayLog.todaySales.amount)}（
+                  {todayLog.todaySales.customerCount}客）
+                </p>
+              )}
+              <button
+                type="button"
+                disabled={!canEnterSales || salesSubmitting || punching}
+                onClick={openSalesScreen}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-300/40 bg-emerald-50 px-4 py-4 text-sm font-medium text-emerald-950 transition-colors hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Banknote className="size-5" />
+                {todayLog?.todaySales ? "売上を変更" : "売上入力"}
+              </button>
+              <p className="text-center text-[11px] text-muted-foreground">
+                勤務中いつでも入力・変更できます
+              </p>
               <button
                 type="button"
                 disabled={correctionLoading || punching}
@@ -771,7 +839,7 @@ export default function KioskPage() {
                 <ClipboardEdit className="size-5 text-primary" />
                 修正申請
               </button>
-              <p className="mt-2 text-center text-[11px] text-muted-foreground">
+              <p className="text-center text-[11px] text-muted-foreground">
                 休憩・出退勤の打刻修正を店長に申請
               </p>
             </div>
@@ -850,6 +918,64 @@ export default function KioskPage() {
             >
               完了（名前選択に戻る）
             </button>
+          </div>
+        )}
+
+        {screen === "sales" && selectedEmployee && (
+          <div className="mx-auto w-full max-w-lg flex-1">
+            <button
+              type="button"
+              onClick={() => setScreen("actions")}
+              className="mb-6 flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+            >
+              ← 打刻画面に戻る
+            </button>
+
+            <p className="text-sm text-muted-foreground">{selectedEmployee.fullName}</p>
+            <h2 className="mt-1 text-2xl font-semibold">売上入力</h2>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {todayLog?.workDateLabel ?? "本日"}の売上と客数を入力してください。
+            </p>
+
+            <form onSubmit={submitSales} className="mt-6 space-y-4">
+              <label className="block space-y-2">
+                <span className="text-sm text-muted-foreground">日次売上（円）</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  required
+                  value={salesAmount}
+                  onChange={(event) => setSalesAmount(event.target.value)}
+                  className="flex h-12 w-full rounded-xl border border-input bg-background px-4 text-lg tabular-nums"
+                  inputMode="numeric"
+                  placeholder="例: 32500"
+                />
+              </label>
+              <label className="block space-y-2">
+                <span className="text-sm text-muted-foreground">客数（人）</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  required
+                  value={salesCustomers}
+                  onChange={(event) => setSalesCustomers(event.target.value)}
+                  className="flex h-12 w-full rounded-xl border border-input bg-background px-4 text-lg tabular-nums"
+                  inputMode="numeric"
+                  placeholder="例: 13"
+                />
+              </label>
+
+              <button
+                type="submit"
+                disabled={salesSubmitting}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-4 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
+              >
+                <Banknote className="size-5" />
+                {salesSubmitting ? "保存中…" : "登録する"}
+              </button>
+            </form>
           </div>
         )}
 
