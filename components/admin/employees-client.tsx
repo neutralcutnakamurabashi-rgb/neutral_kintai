@@ -23,6 +23,7 @@ type FormState = {
   hourlyRate: string;
   homeStoreId: string;
   gasSheetName: string;
+  salesSpreadsheetId: string;
   loginEmail: string;
   loginPassword: string;
 };
@@ -41,6 +42,7 @@ function emptyForm(stores: AdminStore[]): FormState {
     hourlyRate: "",
     homeStoreId: stores[0]?.id ?? "",
     gasSheetName: "",
+    salesSpreadsheetId: "",
     loginEmail: "",
     loginPassword: "",
   };
@@ -56,6 +58,7 @@ function employeeToForm(employee: AdminEmployee): FormState {
     hourlyRate: employee.hourlyRate ? String(employee.hourlyRate) : "",
     homeStoreId: employee.homeStoreId,
     gasSheetName: employee.gasSheetName ?? "",
+    salesSpreadsheetId: employee.salesSpreadsheetId ?? "",
     loginEmail: employee.loginEmail ?? "",
     loginPassword: "",
   };
@@ -145,6 +148,7 @@ export function EmployeesClient({
           : null,
       homeStoreId: form.homeStoreId,
       gasSheetName: form.gasSheetName || null,
+      salesSpreadsheetId: form.salesSpreadsheetId || null,
       loginEmail: needsAdminLogin(form.role) ? form.loginEmail : null,
       loginPassword: form.loginPassword || undefined,
     };
@@ -234,6 +238,16 @@ export function EmployeesClient({
                     setForm({ ...form, gasSheetName: e.target.value })
                   }
                   placeholder="例: 矢島"
+                />
+              </label>
+              <label className="space-y-1 text-sm sm:col-span-2">
+                <span className="text-muted-foreground">個人売上シート URL</span>
+                <Input
+                  value={form.salesSpreadsheetId}
+                  onChange={(e) =>
+                    setForm({ ...form, salesSpreadsheetId: e.target.value })
+                  }
+                  placeholder="https://docs.google.com/spreadsheets/d/..."
                 />
               </label>
               <label className="space-y-1 text-sm">

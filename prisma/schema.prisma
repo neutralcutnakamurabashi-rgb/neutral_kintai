@@ -58,6 +58,12 @@ enum MonthlyCloseStatus {
   CLOSED
 }
 
+enum SalesRecordSource {
+  SHEET
+  KIOSK
+  ADMIN
+}
+
 model Store {
   id          String   @id @default(cuid())
   name        String
@@ -85,8 +91,9 @@ model Employee {
   employmentType EmploymentType @default(HOURLY) @map("employment_type")
   hourlyRate     Int?           @map("hourly_rate")
   homeStoreId    String         @map("home_store_id")
-  gasSheetName   String?        @map("gas_sheet_name")
-  sortOrder      Int            @default(0) @map("sort_order")
+  gasSheetName        String?        @map("gas_sheet_name")
+  salesSpreadsheetId  String?        @map("sales_spreadsheet_id")
+  sortOrder           Int            @default(0) @map("sort_order")
   isActive       Boolean        @default(true) @map("is_active")
   createdAt      DateTime       @default(now()) @map("created_at")
   updatedAt      DateTime       @updatedAt @map("updated_at")
@@ -100,8 +107,28 @@ model Employee {
   paidLeaveGrants  PaidLeaveGrant[]
   monthlySummaries MonthlySummary[]
   storeSummaries   StoreSummary[]
+  dailySales       DailySales[]
 
   @@map("employees")
+}
+
+/// 日次個人売上（シート同期 or キオスク入力）
+model DailySales {
+  id             String            @id @default(cuid())
+  employeeId     String            @map("employee_id")
+  workDate       DateTime          @db.Date @map("work_date")
+  amount         Int
+  customerCount  Int               @map("customer_count")
+  source         SalesRecordSource @default(SHEET)
+  syncedAt       DateTime?         @map("synced_at")
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+
+  employee Employee @relation(fields: [employeeId], references: [id])
+
+  @@unique([employeeId, workDate])
+  @@index([workDate])
+  @@map("daily_sales")
 }
 
 /// 管理画面ログイン用（店長・オーナー）。従業員と1:1で紐づけ可能。

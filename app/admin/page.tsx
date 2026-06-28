@@ -6,6 +6,7 @@ import {
 } from "@/lib/admin/context";
 import { getDashboardData } from "@/lib/admin/queries";
 import { getUnclosedSessions } from "@/lib/admin/open-sessions";
+import { SalesSyncButton } from "@/components/admin/sales-sync-button";
 import {
   AdminShell,
   DataTable,
@@ -14,6 +15,8 @@ import {
 } from "@/components/layout/admin-shell";
 import { UnclosedSessionsAlert } from "@/components/admin/unclosed-sessions-alert";
 import { statusLabel, statusVariant } from "@/lib/attendance/status";
+import { formatSalesYen } from "@/lib/sales/format";
+import { buildSalesSheetTabName } from "@/lib/sales/tab-name";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
@@ -24,6 +27,8 @@ export default async function AdminDashboardPage() {
     getDashboardData(session),
     getUnclosedSessions(session),
   ]);
+  const salesTabName = buildSalesSheetTabName(period.startDate);
+  const showSales = session.role === "OWNER";
 
   return (
     <AdminShell
@@ -31,11 +36,20 @@ export default async function AdminDashboardPage() {
       description={`本日の出勤状況 — ${dashboard.todayLabel}`}
       periodLabel={period.label}
       actions={
-        <Link href="/admin/corrections">
-          <Button variant="outline" size="sm">
-            申請 {dashboard.stats.pendingCorrectionCount}件
-          </Button>
-        </Link>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {showSales && (
+            <SalesSyncButton
+              isOwner
+              periodLabel={period.label}
+              tabName={salesTabName}
+            />
+          )}
+          <Link href="/admin/corrections">
+            <Button variant="outline" size="sm">
+              申請 {dashboard.stats.pendingCorrectionCount}件
+            </Button>
+          </Link>
+        </div>
       }
     >
       <div className="space-y-8">
@@ -57,28 +71,67 @@ export default async function AdminDashboardPage() {
         </div>
 
         <SectionBlock title="本日の出勤状況">
+          {showSales && (
+            <p className="mb-3 text-xs text-muted-foreground">
+              売上は個人シート（{salesTabName}）から同期します。未登録の従業員は従業員管理で URL を設定してください。
+            </p>
+          )}
           <DataTable
-            headers={["従業員", "店舗", "状態", "開始", "セグメント"]}
+            headers={
+              showSales
+                ? [
+                    "従業員",
+                    "店舗",
+                    "状態",
+                    "開始",
+                    "今日の売上",
+                    "今月累計",
+                    "セグメント",
+                  ]
+                : ["従業員", "店舗", "状態", "開始", "セグメント"]
+            }
             rows={
               dashboard.rows.length > 0
-                ? dashboard.rows.map((row) => [
-                    row.employeeName,
-                    row.storeName,
-                    <Badge
-                      key={row.employeeName}
-                      variant={statusVariant(row.status)}
-                    >
-                      {statusLabel(row.status)}
-                    </Badge>,
-                    row.since,
-                    <span
-                      key={`${row.employeeName}-seg`}
-                      className="text-muted-foreground"
-                    >
-                      {row.segment}
-                    </span>,
-                  ])
-                : [["（データなし）", "—", "—", "—", "—"]]
+                ? dashboard.rows.map((row) => {
+                    const base = [
+                      row.employeeName,
+                      row.storeName,
+                      <Badge
+                        key={`${row.employeeId}-status`}
+                        variant={statusVariant(row.status)}
+                      >
+                        {statusLabel(row.status)}
+                      </Badge>,
+                      row.since,
+                    ];
+
+                    if (showSales) {
+                      base.push(
+                        row.todaySales != null
+                          ? `${formatSalesYen(row.todaySales)}（${row.todayCustomers ?? 0}客）`
+                          : "—",
+                        row.periodSales > 0
+                          ? `${formatSalesYen(row.periodSales)}（${row.periodCustomers}客）`
+                          : "—",
+                      );
+                    }
+
+                    base.push(
+                      <span
+                        key={`${row.employeeId}-seg`}
+                        className="text-muted-foreground"
+                      >
+                        {row.segment}
+                      </span>,
+                    );
+
+                    return base;
+                  })
+                : [
+                    showSales
+                      ? ["（データなし）", "—", "—", "—", "—", "—", "—"]
+                      : ["（データなし）", "—", "—", "—", "—"],
+                  ]
             }
           />
         </SectionBlock>
@@ -93,6 +146,11 @@ export default async function AdminDashboardPage() {
             <Link href="/admin/monthly">
               <Button variant="outline" size="sm">
                 月次集計
+              </Button>
+            </Link>
+            <Link href="/admin/employees">
+              <Button variant="outline" size="sm">
+                従業員管理
               </Button>
             </Link>
             <Link

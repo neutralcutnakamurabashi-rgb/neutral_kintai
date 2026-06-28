@@ -30,6 +30,7 @@ import { sumPaidLeaveUsageInPeriod } from "@/lib/paid-leave/balance";
 import { formatLeaveDaysShort } from "@/lib/paid-leave/format";
 import { EMPLOYEE_ORDER_BY } from "@/lib/employee/sort-order";
 import { getUnclosedSessionCount } from "@/lib/admin/open-sessions";
+import { getEmployeeSalesSnapshots } from "@/lib/sales/queries";
 import {
   formatJstDateKey,
   formatJstDateLabel,
@@ -85,6 +86,7 @@ export async function getAdminEmployees(
     homeStoreId: employee.homeStoreId,
     homeStoreName: employee.homeStore.name,
     gasSheetName: employee.gasSheetName,
+    salesSpreadsheetId: employee.salesSpreadsheetId,
     loginEmail: employee.user?.email ?? null,
   }));
 }
@@ -118,16 +120,32 @@ export async function getDashboardData(session: SessionUser): Promise<{
   ]);
 
   const paidLeaveSet = new Set(paidLeaveToday.map((item) => item.employeeId));
+  const salesSnapshots = await getEmployeeSalesSnapshots(
+    employees.map((employee) => employee.id),
+    todayKey,
+  );
   const rows: DashboardRow[] = [];
+
+  function salesFields(employeeId: string) {
+    const sales = salesSnapshots.get(employeeId);
+    return {
+      todaySales: sales?.todayAmount ?? null,
+      todayCustomers: sales?.todayCustomerCount ?? null,
+      periodSales: sales?.periodAmount ?? 0,
+      periodCustomers: sales?.periodCustomerCount ?? 0,
+    };
+  }
 
   for (const employee of employees) {
     if (paidLeaveSet.has(employee.id)) {
       rows.push({
+        employeeId: employee.id,
         employeeName: employee.fullName,
         storeName: storeNames.get(employee.homeStoreId) ?? "—",
         status: "paid_leave",
         since: "—",
         segment: "有給",
+        ...salesFields(employee.id),
       });
       continue;
     }
@@ -136,17 +154,20 @@ export async function getDashboardData(session: SessionUser): Promise<{
 
     if (!computed?.startedAt) {
       rows.push({
+        employeeId: employee.id,
         employeeName: employee.fullName,
         storeName: storeNames.get(employee.homeStoreId) ?? "—",
         status: "off",
         since: "—",
         segment: "未出勤",
+        ...salesFields(employee.id),
       });
       continue;
     }
 
     const activeStoreId = computed.activeStoreId ?? employee.homeStoreId;
     rows.push({
+      employeeId: employee.id,
       employeeName: employee.fullName,
       storeName: storeNames.get(activeStoreId) ?? "—",
       status: computed.status as AttendanceStatus,
@@ -155,6 +176,7 @@ export async function getDashboardData(session: SessionUser): Promise<{
         computed.status === "off" && computed.endedAt
           ? `${storeNames.get(activeStoreId)?.replace("店", "") ?? ""} 退勤済`
           : computed.segmentSummary,
+      ...salesFields(employee.id),
     });
   }
 

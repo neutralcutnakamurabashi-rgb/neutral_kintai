@@ -21,6 +21,7 @@ export type EmployeeInput = {
   hourlyRate?: number | null;
   homeStoreId: string;
   gasSheetName?: string | null;
+  salesSpreadsheetId?: string | null;
   loginEmail?: string | null;
   loginPassword?: string;
 };
@@ -83,6 +84,7 @@ export async function createEmployee(
             input.employmentType === "hourly" ? (input.hourlyRate ?? null) : null,
           homeStoreId: input.homeStoreId,
           gasSheetName: input.gasSheetName?.trim() || null,
+          salesSpreadsheetId: input.salesSpreadsheetId?.trim() || null,
           sortOrder,
         },
       });
@@ -174,6 +176,7 @@ export async function updateEmployee(
             input.employmentType === "hourly" ? (input.hourlyRate ?? null) : null,
           homeStoreId: input.homeStoreId,
           gasSheetName: input.gasSheetName?.trim() || null,
+          salesSpreadsheetId: input.salesSpreadsheetId?.trim() || null,
         },
       });
 

@@ -17,15 +17,21 @@ export type AdminEmployee = {
   homeStoreId: string;
   homeStoreName: string;
   gasSheetName: string | null;
+  salesSpreadsheetId: string | null;
   loginEmail: string | null;
 };
 
 export type DashboardRow = {
+  employeeId: string;
   employeeName: string;
   storeName: string;
   status: AttendanceStatus;
   since: string;
   segment: string;
+  todaySales: number | null;
+  todayCustomers: number | null;
+  periodSales: number;
+  periodCustomers: number;
 };
 
 export type DashboardStats = {
