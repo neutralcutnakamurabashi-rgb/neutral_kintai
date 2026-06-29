@@ -10,14 +10,14 @@
     "lint": "eslint",
     "db:generate": "prisma generate",
     "db:push": "tsx scripts/print-db-target.mts && prisma db push",
-    "db:push:local": "dotenv -e .env.local -- tsx scripts/print-db-target.mts && dotenv -e .env.local -- prisma db push",
+    "db:push:local": "dotenv -e .env.local -- env DB_TARGET=local REQUIRE_DEV_DB=1 tsx scripts/print-db-target.mts && dotenv -e .env.local -- prisma db push",
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx scripts/print-db-target.mts && prisma db seed",
-    "db:seed:local": "REQUIRE_DEV_DB=1 dotenv -e .env.local -- tsx scripts/print-db-target.mts && dotenv -e .env.local -- prisma db seed",
+    "db:seed:local": "dotenv -e .env.local -- env DB_TARGET=local REQUIRE_DEV_DB=1 tsx scripts/print-db-target.mts && dotenv -e .env.local -- prisma db seed",
     "db:studio": "prisma studio",
     "db:studio:local": "dotenv -e .env.local -- prisma studio",
     "db:where": "tsx scripts/print-db-target.mts",
-    "db:where:local": "dotenv -e .env.local -- tsx scripts/print-db-target.mts"
+    "db:where:local": "dotenv -e .env.local -- env DB_TARGET=local tsx scripts/print-db-target.mts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
