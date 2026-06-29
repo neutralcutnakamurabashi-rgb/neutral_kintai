@@ -103,6 +103,7 @@ export default function KioskPage() {
   const [salesAmount, setSalesAmount] = useState("");
   const [salesCustomers, setSalesCustomers] = useState("");
   const [salesSubmitting, setSalesSubmitting] = useState(false);
+  const [salesSheetNote, setSalesSheetNote] = useState<string | null>(null);
   const [now, setNow] = useState(() => formatPunchTime(new Date()));
   const [todayLabel, setTodayLabel] = useState(() => formatKioskDate(new Date()));
 
@@ -209,6 +210,7 @@ export default function KioskPage() {
     setLastClockInMessage(null);
     setSalesAmount("");
     setSalesCustomers("");
+    setSalesSheetNote(null);
   }
 
   function applyOpenSessionData(data: {
@@ -297,13 +299,19 @@ export default function KioskPage() {
           customerCount: Number(salesCustomers),
         }),
       });
-      const data = (await res.json()) as { message?: string; error?: string };
+      const data = (await res.json()) as {
+        message?: string;
+        error?: string;
+        sheetNote?: string | null;
+        sheetSynced?: boolean;
+      };
 
       if (!res.ok) {
         showToast(selectedEmployee.name, data.error ?? "保存に失敗しました");
         return;
       }
 
+      setSalesSheetNote(data.sheetNote ?? null);
       showToast(selectedEmployee.name, data.message ?? "売上を記録しました");
       await fetchTodayLog(selectedEmployee.id, pin);
       setScreen("actions");
@@ -830,6 +838,11 @@ export default function KioskPage() {
               <p className="text-center text-[11px] text-muted-foreground">
                 勤務中いつでも入力・変更できます
               </p>
+              {salesSheetNote && (
+                <p className="text-center text-[11px] leading-relaxed text-amber-800">
+                  {salesSheetNote}
+                </p>
+              )}
               <button
                 type="button"
                 disabled={correctionLoading || punching}
@@ -935,7 +948,14 @@ export default function KioskPage() {
             <h2 className="mt-1 text-2xl font-semibold">売上入力</h2>
             <p className="mt-2 text-sm text-muted-foreground">
               {todayLog?.workDateLabel ?? "本日"}の売上と客数を入力してください。
+              登録後、個人売上シートにも自動で反映します。
             </p>
+
+            {salesSheetNote && (
+              <p className="mt-3 text-xs leading-relaxed text-amber-800">
+                {salesSheetNote}
+              </p>
+            )}
 
             <form onSubmit={submitSales} className="mt-6 space-y-4">
               <label className="block space-y-2">

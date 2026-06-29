@@ -26,6 +26,8 @@ export async function POST(request: Request) {
       ok: true,
       message: result.message,
       sales: result.sales,
+      sheetSynced: result.sheetSynced,
+      sheetNote: result.sheetNote,
     });
   } catch {
     return NextResponse.json({ error: "保存に失敗しました" }, { status: 500 });

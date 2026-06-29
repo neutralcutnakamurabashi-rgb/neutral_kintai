@@ -1,4 +1,5 @@
 import { verifyPin } from "@/lib/auth/password";
+import { writeKioskSalesToSheet } from "@/lib/sales/sync-to-sheet";
 import { formatJstDateKey, parseWorkDate } from "@/lib/time/dates";
 import { buildEffectiveWorkSession } from "@/lib/time/sync-session";
 import { prisma } from "@/lib/prisma";
@@ -8,6 +9,16 @@ export type KioskTodaySales = {
   customerCount: number;
   workDateKey: string;
 };
+
+export type KioskSalesSubmitResult =
+  | {
+      ok: true;
+      message: string;
+      sales: KioskTodaySales;
+      sheetSynced: boolean;
+      sheetNote: string | null;
+    }
+  | { ok: false; error: string; status: number };
 
 export async function getEmployeeTodaySales(
   employeeId: string,
@@ -40,10 +51,7 @@ export async function submitKioskDailySales(input: {
   pin: string;
   amount: number;
   customerCount: number;
-}): Promise<
-  | { ok: true; message: string; sales: KioskTodaySales }
-  | { ok: false; error: string; status: number }
-> {
+}): Promise<KioskSalesSubmitResult> {
   if (!input.employeeId || !input.pin || !/^\d{4}$/.test(input.pin)) {
     return { ok: false, error: "入力が正しくありません", status: 400 };
   }
@@ -120,6 +128,13 @@ export async function submitKioskDailySales(input: {
     },
   });
 
+  const sheetWrite = await writeKioskSalesToSheet(
+    input.employeeId,
+    record.amount,
+    record.customerCount,
+    workDateKey,
+  );
+
   return {
     ok: true,
     message: `${employee.fullName} の売上を記録しました`,
@@ -128,5 +143,7 @@ export async function submitKioskDailySales(input: {
       customerCount: record.customerCount,
       workDateKey,
     },
+    sheetSynced: sheetWrite.synced,
+    sheetNote: sheetWrite.sheetNote,
   };
 }
