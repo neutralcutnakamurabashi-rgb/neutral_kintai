@@ -21,6 +21,50 @@ export type AdminEmployee = {
   loginEmail: string | null;
 };
 
+export type AdminEmployeeProfile = {
+  nameKana: string | null;
+  hireDate: string | null;
+  birthDate: string | null;
+  hireDateLabel: string | null;
+  birthDateLabel: string | null;
+  postalCode: string | null;
+  address: string | null;
+  phone: string | null;
+  bloodType: "A" | "B" | "O" | "AB" | null;
+  myNumber: string | null;
+  employmentInsuranceNumber: string | null;
+  smallBusinessMutualAid: string | null;
+};
+
+export type AdminEmployeeDetail = {
+  id: string;
+  name: string;
+  fullName: string;
+  role: AdminEmployee["role"];
+  employmentType: AdminEmployee["employmentType"];
+  hourlyRate: number | null;
+  homeStoreId: string;
+  homeStoreName: string;
+  loginEmail: string | null;
+  gasSheetName: string | null;
+  salesSpreadsheetId: string | null;
+  profile: AdminEmployeeProfile;
+  tenureLabel: string | null;
+  today: {
+    status: AttendanceStatus;
+    statusLabel: string;
+    since: string;
+    segment: string;
+    storeName: string;
+  };
+  sales: {
+    todayAmount: number | null;
+    todayCustomers: number | null;
+    periodAmount: number;
+    periodCustomers: number;
+  };
+};
+
 export type DashboardRow = {
   employeeId: string;
   employeeName: string;

@@ -64,6 +64,13 @@ enum SalesRecordSource {
   ADMIN
 }
 
+enum BloodType {
+  A
+  B
+  O
+  AB
+}
+
 model Store {
   id          String   @id @default(cuid())
   name        String
@@ -93,6 +100,16 @@ model Employee {
   homeStoreId    String         @map("home_store_id")
   gasSheetName        String?        @map("gas_sheet_name")
   salesSpreadsheetId  String?        @map("sales_spreadsheet_id")
+  nameKana                    String?    @map("name_kana")
+  hireDate                    DateTime?  @db.Date @map("hire_date")
+  birthDate                   DateTime?  @db.Date @map("birth_date")
+  postalCode                  String?    @map("postal_code")
+  address                     String?
+  phone                       String?
+  bloodType                   BloodType? @map("blood_type")
+  myNumber                    String?    @map("my_number")
+  employmentInsuranceNumber   String?    @map("employment_insurance_number")
+  smallBusinessMutualAid      String?    @map("small_business_mutual_aid")
   sortOrder           Int            @default(0) @map("sort_order")
   isActive       Boolean        @default(true) @map("is_active")
   createdAt      DateTime       @default(now()) @map("created_at")

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -382,6 +383,7 @@ export function EmployeesClient({
             "管理ログイン",
             "PIN",
             "",
+            "",
           ]}
           rows={
             employees.length > 0
@@ -425,7 +427,17 @@ export function EmployeesClient({
                   ) : (
                     index + 1
                   ),
-                  employee.fullName,
+                  isOwner ? (
+                    <Link
+                      key={`${employee.id}-name`}
+                      href={`/admin/employees/${employee.id}`}
+                      className="font-medium hover:underline"
+                    >
+                      {employee.fullName}
+                    </Link>
+                  ) : (
+                    employee.fullName
+                  ),
                   <Badge key={`${employee.id}-role`} variant="outline">
                     {employee.role === "owner"
                       ? "オーナー"
@@ -453,8 +465,20 @@ export function EmployeesClient({
                   ) : (
                     ""
                   ),
+                  isOwner ? (
+                    <Link
+                      key={`${employee.id}-detail`}
+                      href={`/admin/employees/${employee.id}`}
+                    >
+                      <Button size="sm" variant="outline">
+                        詳細
+                      </Button>
+                    </Link>
+                  ) : (
+                    ""
+                  ),
                 ])
-              : [["—", "（データなし）", "—", "—", "—", "—", "—", "—", "—", ""]]
+              : [["—", "（データなし）", "—", "—", "—", "—", "—", "—", "—", "—", ""]]
           }
         />
       </SectionBlock>

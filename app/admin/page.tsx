@@ -94,7 +94,17 @@ export default async function AdminDashboardPage() {
               dashboard.rows.length > 0
                 ? dashboard.rows.map((row) => {
                     const base = [
-                      row.employeeName,
+                      showSales ? (
+                        <Link
+                          key={`${row.employeeId}-name`}
+                          href={`/admin/employees/${row.employeeId}`}
+                          className="font-medium hover:underline"
+                        >
+                          {row.employeeName}
+                        </Link>
+                      ) : (
+                        row.employeeName
+                      ),
                       row.storeName,
                       <Badge
                         key={`${row.employeeId}-status`}
