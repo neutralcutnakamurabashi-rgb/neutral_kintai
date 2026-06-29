@@ -19,14 +19,21 @@ export async function getEmployeeSalesSnapshots(
 
   const period = await getClosingPeriod();
   const todayDate = parseWorkDate(todayKey);
+  const periodStart = period.startDate;
+  const periodEnd = period.endDate;
 
   const records = await prisma.dailySales.findMany({
     where: {
       employeeId: { in: employeeIds },
-      workDate: {
-        gte: period.startDate,
-        lte: period.endDate,
-      },
+      OR: [
+        {
+          workDate: {
+            gte: periodStart,
+            lte: periodEnd,
+          },
+        },
+        { workDate: todayDate },
+      ],
     },
     select: {
       employeeId: true,
@@ -50,9 +57,14 @@ export async function getEmployeeSalesSnapshots(
     const snapshot = map.get(record.employeeId);
     if (!snapshot) continue;
 
-    snapshot.periodAmount += record.amount;
-    snapshot.periodCustomerCount += record.customerCount;
-    snapshot.periodWorkingDays += 1;
+    const inPeriod =
+      record.workDate >= periodStart && record.workDate <= periodEnd;
+
+    if (inPeriod) {
+      snapshot.periodAmount += record.amount;
+      snapshot.periodCustomerCount += record.customerCount;
+      snapshot.periodWorkingDays += 1;
+    }
 
     if (formatJstDateKey(record.workDate) === todayKey) {
       snapshot.todayAmount = record.amount;

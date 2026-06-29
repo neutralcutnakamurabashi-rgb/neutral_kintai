@@ -148,20 +148,27 @@ async function main() {
     });
   }
 
+  await prisma.monthlyClose.updateMany({
+    where: { status: "OPEN" },
+    data: { status: "CLOSED" },
+  });
+
   await prisma.monthlyClose.upsert({
     where: {
       startDate_endDate: {
-        startDate: new Date("2026-05-21"),
-        endDate: new Date("2026-06-20"),
+        startDate: new Date("2026-06-21"),
+        endDate: new Date("2026-07-20"),
       },
     },
     create: {
-      periodLabel: "2026年5-6月",
-      startDate: new Date("2026-05-21"),
-      endDate: new Date("2026-06-20"),
+      periodLabel: "2026年6-7月",
+      startDate: new Date("2026-06-21"),
+      endDate: new Date("2026-07-20"),
+      status: "OPEN",
     },
     update: {
-      periodLabel: "2026年5-6月",
+      periodLabel: "2026年6-7月",
+      status: "OPEN",
     },
   });
 
