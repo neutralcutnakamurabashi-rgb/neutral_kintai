@@ -9,10 +9,15 @@
     "start": "next start",
     "lint": "eslint",
     "db:generate": "prisma generate",
-    "db:push": "prisma db push",
+    "db:push": "tsx scripts/print-db-target.mts && prisma db push",
+    "db:push:local": "dotenv -e .env.local -- tsx scripts/print-db-target.mts && dotenv -e .env.local -- prisma db push",
     "db:migrate": "prisma migrate dev",
-    "db:seed": "prisma db seed",
-    "db:studio": "prisma studio"
+    "db:seed": "tsx scripts/print-db-target.mts && prisma db seed",
+    "db:seed:local": "REQUIRE_DEV_DB=1 dotenv -e .env.local -- tsx scripts/print-db-target.mts && dotenv -e .env.local -- prisma db seed",
+    "db:studio": "prisma studio",
+    "db:studio:local": "dotenv -e .env.local -- prisma studio",
+    "db:where": "tsx scripts/print-db-target.mts",
+    "db:where:local": "dotenv -e .env.local -- tsx scripts/print-db-target.mts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
@@ -41,6 +46,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.2.9",
+    "dotenv-cli": "^10.0.0",
     "prisma": "^6.19.3",
     "tailwindcss": "^4",
     "tsx": "^4.22.4",
