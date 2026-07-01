@@ -65,14 +65,6 @@ export async function submitKioskDailySales(input: {
     return { ok: false, error: "売上・客数は0以上の整数で入力してください", status: 400 };
   }
 
-  if (input.amount === 0 && input.customerCount === 0) {
-    return {
-      ok: false,
-      error: "売上または客数を入力してください",
-      status: 400,
-    };
-  }
-
   const employee = await prisma.employee.findUnique({
     where: { id: input.employeeId },
     select: {
