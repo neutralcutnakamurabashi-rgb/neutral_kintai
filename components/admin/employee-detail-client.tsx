@@ -26,6 +26,7 @@ import { Input } from "@/components/ui/input";
 import { statusVariant } from "@/lib/attendance/status";
 import type { AdminEmployeeDetail } from "@/lib/admin/types";
 import { formatSalesYen } from "@/lib/sales/format";
+import { EmployeeSalesEditor } from "@/components/admin/employee-sales-editor";
 
 type ProfileFormState = {
   nameKana: string;
@@ -240,6 +241,14 @@ export function EmployeeDetailClient({
             sub={`${employee.sales.periodCustomers}客`}
           />
         </div>
+
+        <EmployeeSalesEditor
+          employeeId={employee.id}
+          periodLabel={periodLabel}
+          periodStart={employee.periodSales.periodStart}
+          periodEnd={employee.periodSales.periodEnd}
+          rows={employee.periodSales.rows}
+        />
 
         <SectionBlock title="個人情報">
           {error && <p className="mb-3 text-sm text-destructive">{error}</p>}

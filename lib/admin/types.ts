@@ -63,6 +63,19 @@ export type AdminEmployeeDetail = {
     periodAmount: number;
     periodCustomers: number;
   };
+  periodSales: {
+    periodStart: string;
+    periodEnd: string;
+    rows: AdminDailySalesRow[];
+  };
+};
+
+export type AdminDailySalesRow = {
+  workDate: string;
+  dateLabel: string;
+  amount: number;
+  customerCount: number;
+  source: "sheet" | "kiosk" | "admin";
 };
 
 export type DashboardRow = {

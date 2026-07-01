@@ -60,7 +60,6 @@ async function syncEmployeeSalesFromSheet(input: {
     if (existing && existing.source !== "SHEET") {
       continue;
     }
-
     await prisma.dailySales.upsert({
       where: {
         employeeId_workDate: {
