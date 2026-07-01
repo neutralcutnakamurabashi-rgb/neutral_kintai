@@ -2,7 +2,13 @@ import type { SalesRecordSource } from "@prisma/client";
 
 import type { SessionUser } from "@/lib/auth/types";
 import { getClosingPeriod } from "@/lib/admin/context";
-import type { AdminDailySalesRow } from "@/lib/admin/types";
+import type {
+  AdminDailySalesRow,
+  AdminSalesManagementDetail,
+  AdminSalesManagementRow,
+} from "@/lib/admin/types";
+import { EMPLOYEE_ORDER_BY } from "@/lib/employee/sort-order";
+import { getEmployeeSalesSnapshots } from "@/lib/sales/queries";
 import { writeDailySalesToSheet } from "@/lib/sales/sync-to-sheet";
 import {
   formatJstDateKey,
@@ -44,6 +50,87 @@ function isDateInPeriod(
 ): boolean {
   const workDate = parseWorkDate(workDateKey);
   return workDate >= start && workDate <= end;
+}
+
+export async function getSalesManagementOverview(): Promise<{
+  periodStart: string;
+  periodEnd: string;
+  rows: AdminSalesManagementRow[];
+}> {
+  const period = await getClosingPeriod();
+  const todayKey = formatJstDateKey(new Date());
+
+  const employees = await prisma.employee.findMany({
+    where: { isActive: true },
+    select: {
+      id: true,
+      fullName: true,
+      salesSpreadsheetId: true,
+      homeStore: { select: { name: true } },
+    },
+    orderBy: EMPLOYEE_ORDER_BY,
+  });
+
+  const snapshots = await getEmployeeSalesSnapshots(
+    employees.map((employee) => employee.id),
+    todayKey,
+  );
+
+  return {
+    periodStart: formatJstDateKey(period.startDate),
+    periodEnd: formatJstDateKey(period.endDate),
+    rows: employees.map((employee) => {
+      const sales = snapshots.get(employee.id);
+      return {
+        id: employee.id,
+        fullName: employee.fullName,
+        homeStoreName: employee.homeStore.name,
+        hasSalesSheet: Boolean(employee.salesSpreadsheetId),
+        periodAmount: sales?.periodAmount ?? 0,
+        periodCustomers: sales?.periodCustomerCount ?? 0,
+      };
+    }),
+  };
+}
+
+export async function getSalesManagementDetail(
+  employeeId: string,
+): Promise<AdminSalesManagementDetail | null> {
+  const employee = await prisma.employee.findUnique({
+    where: { id: employeeId },
+    select: {
+      id: true,
+      fullName: true,
+      isActive: true,
+      salesSpreadsheetId: true,
+      homeStore: { select: { name: true } },
+    },
+  });
+
+  if (!employee || !employee.isActive) {
+    return null;
+  }
+
+  const todayKey = formatJstDateKey(new Date());
+  const [snapshots, periodSales] = await Promise.all([
+    getEmployeeSalesSnapshots([employeeId], todayKey),
+    getEmployeePeriodSales(employeeId),
+  ]);
+  const sales = snapshots.get(employeeId);
+
+  return {
+    id: employee.id,
+    fullName: employee.fullName,
+    homeStoreName: employee.homeStore.name,
+    salesSpreadsheetId: employee.salesSpreadsheetId,
+    todayAmount: sales?.todayAmount ?? null,
+    todayCustomers: sales?.todayCustomerCount ?? null,
+    periodAmount: sales?.periodAmount ?? 0,
+    periodCustomers: sales?.periodCustomerCount ?? 0,
+    periodStart: periodSales.periodStart,
+    periodEnd: periodSales.periodEnd,
+    rows: periodSales.rows,
+  };
 }
 
 export async function getEmployeePeriodSales(

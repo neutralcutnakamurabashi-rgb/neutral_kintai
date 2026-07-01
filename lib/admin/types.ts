@@ -63,11 +63,29 @@ export type AdminEmployeeDetail = {
     periodAmount: number;
     periodCustomers: number;
   };
-  periodSales: {
-    periodStart: string;
-    periodEnd: string;
-    rows: AdminDailySalesRow[];
-  };
+};
+
+export type AdminSalesManagementRow = {
+  id: string;
+  fullName: string;
+  homeStoreName: string;
+  hasSalesSheet: boolean;
+  periodAmount: number;
+  periodCustomers: number;
+};
+
+export type AdminSalesManagementDetail = {
+  id: string;
+  fullName: string;
+  homeStoreName: string;
+  salesSpreadsheetId: string | null;
+  todayAmount: number | null;
+  todayCustomers: number | null;
+  periodAmount: number;
+  periodCustomers: number;
+  periodStart: string;
+  periodEnd: string;
+  rows: AdminDailySalesRow[];
 };
 
 export type AdminDailySalesRow = {

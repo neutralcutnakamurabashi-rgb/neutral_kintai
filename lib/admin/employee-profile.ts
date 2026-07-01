@@ -3,7 +3,6 @@ import type { BloodType, Prisma } from "@prisma/client";
 import type { SessionUser } from "@/lib/auth/types";
 import { formatTenureLabel } from "@/lib/employee/tenure";
 import { getEmployeeSalesSnapshots } from "@/lib/sales/queries";
-import { getEmployeePeriodSales } from "@/lib/admin/sales-service";
 import { statusLabel } from "@/lib/attendance/status";
 import type { AttendanceStatus } from "@/lib/attendance/status";
 import type { AdminEmployeeDetail, AdminEmployeeProfile } from "@/lib/admin/types";
@@ -231,7 +230,7 @@ export async function getEmployeeDetail(
   }
 
   const todayKey = formatJstDateKey(new Date());
-  const [paidLeaveToday, salesSnapshots, periodSales] = await Promise.all([
+  const [paidLeaveToday, salesSnapshots] = await Promise.all([
     prisma.paidLeave.findFirst({
       where: {
         employeeId,
@@ -240,7 +239,6 @@ export async function getEmployeeDetail(
       select: { id: true },
     }),
     getEmployeeSalesSnapshots([employeeId], todayKey),
-    getEmployeePeriodSales(employeeId),
   ]);
 
   let todayStatus: AttendanceStatus = "off";
@@ -303,7 +301,6 @@ export async function getEmployeeDetail(
       periodAmount: sales?.periodAmount ?? 0,
       periodCustomers: sales?.periodCustomerCount ?? 0,
     },
-    periodSales,
   };
 }
 

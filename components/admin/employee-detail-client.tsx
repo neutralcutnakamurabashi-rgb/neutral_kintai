@@ -26,7 +26,6 @@ import { Input } from "@/components/ui/input";
 import { statusVariant } from "@/lib/attendance/status";
 import type { AdminEmployeeDetail } from "@/lib/admin/types";
 import { formatSalesYen } from "@/lib/sales/format";
-import { EmployeeSalesEditor } from "@/components/admin/employee-sales-editor";
 
 type ProfileFormState = {
   nameKana: string;
@@ -241,14 +240,6 @@ export function EmployeeDetailClient({
             sub={`${employee.sales.periodCustomers}客`}
           />
         </div>
-
-        <EmployeeSalesEditor
-          employeeId={employee.id}
-          periodLabel={periodLabel}
-          periodStart={employee.periodSales.periodStart}
-          periodEnd={employee.periodSales.periodEnd}
-          rows={employee.periodSales.rows}
-        />
 
         <SectionBlock title="個人情報">
           {error && <p className="mb-3 text-sm text-destructive">{error}</p>}
@@ -469,6 +460,11 @@ export function EmployeeDetailClient({
 
         <SectionBlock title="関連機能">
           <div className="flex flex-wrap gap-2">
+            <Link href={`/admin/sales/${employee.id}`}>
+              <Button variant="outline" size="sm">
+                売上管理
+              </Button>
+            </Link>
             <Link href={`/admin/daily?employeeId=${employee.id}`}>
               <Button variant="outline" size="sm">
                 日次勤怠
@@ -496,7 +492,7 @@ export function EmployeeDetailClient({
             </Link>
           </div>
           <p className="text-xs text-muted-foreground">
-            勤怠・有給の編集は従来どおり各メニューから行います。時給・PIN・売上シート URL は
+            売上の編集は売上管理から行います。勤怠・有給の編集は従来どおり各メニューから行います。時給・PIN・売上シート URL は
             <Link href="/admin/employees" className="mx-1 underline">
               従業員一覧
             </Link>

@@ -1,0 +1,98 @@
+"use client";
+
+import Link from "next/link";
+
+import { EmployeeSalesEditor } from "@/components/admin/employee-sales-editor";
+import {
+  AdminShell,
+  SectionBlock,
+  StatCard,
+} from "@/components/layout/admin-shell";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import type { AdminSalesManagementDetail } from "@/lib/admin/types";
+import { formatSalesYen } from "@/lib/sales/format";
+
+export function SalesDetailClient({
+  employee,
+  periodLabel,
+}: {
+  employee: AdminSalesManagementDetail;
+  periodLabel: string;
+}) {
+  return (
+    <AdminShell
+      title={employee.fullName}
+      description={`${employee.homeStoreName} · 締め期間 ${employee.periodStart} 〜 ${employee.periodEnd}`}
+      periodLabel={periodLabel}
+      actions={
+        <Link href="/admin/sales">
+          <Button variant="outline" size="sm">
+            一覧へ戻る
+          </Button>
+        </Link>
+      }
+    >
+      <div className="space-y-6">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <StatCard
+            label="今日の売上"
+            value={
+              employee.todayAmount != null
+                ? formatSalesYen(employee.todayAmount)
+                : "—"
+            }
+            sub={
+              employee.todayCustomers != null
+                ? `${employee.todayCustomers}客`
+                : undefined
+            }
+          />
+          <StatCard
+            label="締め期間累計"
+            value={formatSalesYen(employee.periodAmount)}
+            sub={`${employee.periodCustomers}客`}
+          />
+          <StatCard
+            label="売上シート"
+            value={employee.salesSpreadsheetId ? "設定済" : "未設定"}
+            sub={
+              employee.salesSpreadsheetId
+                ? "編集時に C/D 列へ反映を試みます"
+                : "従業員一覧で URL を設定してください"
+            }
+          />
+        </div>
+
+        {!employee.salesSpreadsheetId && (
+          <SectionBlock title="売上シート未設定">
+            <p className="text-sm text-muted-foreground">
+              個人売上シート URL が未登録のため、Neon への保存のみ行われます。シート連携が必要な場合は
+              <Link href="/admin/employees" className="mx-1 underline">
+                従業員一覧
+              </Link>
+              から URL を設定してください。
+            </p>
+          </SectionBlock>
+        )}
+
+        <EmployeeSalesEditor
+          employeeId={employee.id}
+          periodLabel={periodLabel}
+          periodStart={employee.periodStart}
+          periodEnd={employee.periodEnd}
+          rows={employee.rows}
+        />
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="outline">Neon 表示</Badge>
+          <Link href={`/admin/employees/${employee.id}`}>
+            <Button variant="ghost" size="sm">
+              スタッフ詳細へ
+            </Button>
+          </Link>
+        </div>
+      </div>
+    </AdminShell>
+  );
+}
