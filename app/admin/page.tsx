@@ -123,7 +123,7 @@ export default async function AdminDashboardPage() {
                             {row.latestCustomers ?? 0}客）
                             {row.latestSalesDateLabel && (
                               <span className="ml-1 text-xs text-muted-foreground">
-                                {row.latestSalesDateLabel}時点
+                                {row.latestSalesDateLabel}
                               </span>
                             )}
                           </span>
