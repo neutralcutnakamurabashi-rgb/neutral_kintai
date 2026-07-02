@@ -36,15 +36,19 @@ export function SalesDetailClient({
       <div className="space-y-6">
         <div className="grid gap-3 sm:grid-cols-3">
           <StatCard
-            label="今日の売上"
+            label="直近の売上"
             value={
-              employee.todayAmount != null
-                ? formatSalesYen(employee.todayAmount)
+              employee.latestAmount != null
+                ? formatSalesYen(employee.latestAmount)
                 : "—"
             }
             sub={
-              employee.todayCustomers != null
-                ? `${employee.todayCustomers}客`
+              employee.latestCustomers != null
+                ? `${employee.latestCustomers}客${
+                    employee.latestSalesDateLabel
+                      ? ` ${employee.latestSalesDateLabel}`
+                      : ""
+                  }`
                 : undefined
             }
           />

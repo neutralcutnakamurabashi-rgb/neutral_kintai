@@ -13,6 +13,7 @@ import { writeDailySalesToSheet } from "@/lib/sales/sync-to-sheet";
 import {
   formatJstDateKey,
   formatJstDateLabel,
+  formatJstDateShort,
   parseWorkDate,
 } from "@/lib/time/dates";
 import { prisma } from "@/lib/prisma";
@@ -123,8 +124,11 @@ export async function getSalesManagementDetail(
     fullName: employee.fullName,
     homeStoreName: employee.homeStore.name,
     salesSpreadsheetId: employee.salesSpreadsheetId,
-    todayAmount: sales?.todayAmount ?? null,
-    todayCustomers: sales?.todayCustomerCount ?? null,
+    latestAmount: sales?.latestAmount ?? null,
+    latestCustomers: sales?.latestCustomerCount ?? null,
+    latestSalesDateLabel: sales?.latestDateKey
+      ? formatJstDateShort(sales.latestDateKey)
+      : null,
     periodAmount: sales?.periodAmount ?? 0,
     periodCustomers: sales?.periodCustomerCount ?? 0,
     periodStart: periodSales.periodStart,

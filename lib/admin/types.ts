@@ -58,8 +58,10 @@ export type AdminEmployeeDetail = {
     storeName: string;
   };
   sales: {
-    todayAmount: number | null;
-    todayCustomers: number | null;
+    latestAmount: number | null;
+    latestCustomers: number | null;
+    /** 直近の売上が今日より前の場合の短縮日付ラベル（例: "7/2"）。今日分なら null */
+    latestSalesDateLabel: string | null;
     periodAmount: number;
     periodCustomers: number;
   };
@@ -79,8 +81,10 @@ export type AdminSalesManagementDetail = {
   fullName: string;
   homeStoreName: string;
   salesSpreadsheetId: string | null;
-  todayAmount: number | null;
-  todayCustomers: number | null;
+  latestAmount: number | null;
+  latestCustomers: number | null;
+  /** 直近の売上が今日より前の場合の短縮日付ラベル（例: "7/2"）。今日分なら null */
+  latestSalesDateLabel: string | null;
   periodAmount: number;
   periodCustomers: number;
   periodStart: string;

@@ -6,7 +6,12 @@ import { getEmployeeSalesSnapshots } from "@/lib/sales/queries";
 import { statusLabel } from "@/lib/attendance/status";
 import type { AttendanceStatus } from "@/lib/attendance/status";
 import type { AdminEmployeeDetail, AdminEmployeeProfile } from "@/lib/admin/types";
-import { formatJstDateKey, formatJstTime, parseWorkDate } from "@/lib/time/dates";
+import {
+  formatJstDateKey,
+  formatJstDateShort,
+  formatJstTime,
+  parseWorkDate,
+} from "@/lib/time/dates";
 import { buildEffectiveWorkSession } from "@/lib/time/sync-session";
 import { prisma } from "@/lib/prisma";
 
@@ -296,8 +301,11 @@ export async function getEmployeeDetail(
       storeName,
     },
     sales: {
-      todayAmount: sales?.todayAmount ?? null,
-      todayCustomers: sales?.todayCustomerCount ?? null,
+      latestAmount: sales?.latestAmount ?? null,
+      latestCustomers: sales?.latestCustomerCount ?? null,
+      latestSalesDateLabel: sales?.latestDateKey
+        ? formatJstDateShort(sales.latestDateKey)
+        : null,
       periodAmount: sales?.periodAmount ?? 0,
       periodCustomers: sales?.periodCustomerCount ?? 0,
     },

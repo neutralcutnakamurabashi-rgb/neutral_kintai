@@ -222,15 +222,19 @@ export function EmployeeDetailClient({
             sub={employee.today.storeName}
           />
           <StatCard
-            label="今日の売上"
+            label="直近の売上"
             value={
-              employee.sales.todayAmount != null
-                ? formatSalesYen(employee.sales.todayAmount)
+              employee.sales.latestAmount != null
+                ? formatSalesYen(employee.sales.latestAmount)
                 : "—"
             }
             sub={
-              employee.sales.todayCustomers != null
-                ? `${employee.sales.todayCustomers}客`
+              employee.sales.latestCustomers != null
+                ? `${employee.sales.latestCustomers}客${
+                    employee.sales.latestSalesDateLabel
+                      ? ` ${employee.sales.latestSalesDateLabel}`
+                      : ""
+                  }`
                 : undefined
             }
           />
