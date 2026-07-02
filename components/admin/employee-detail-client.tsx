@@ -477,7 +477,7 @@ export function EmployeeDetailClient({
             </Link>
             <Link href="/admin/monthly">
               <Button variant="outline" size="sm">
-                月次集計
+                月次勤怠
               </Button>
             </Link>
             <Link href="/admin/corrections">

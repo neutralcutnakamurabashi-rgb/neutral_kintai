@@ -37,7 +37,7 @@ export function UnclosedSessionsAlert({
         </div>
         <Link href="/admin/monthly">
           <Button size="sm" variant="outline">
-            月次集計を開く
+            月次勤怠を開く
           </Button>
         </Link>
       </div>

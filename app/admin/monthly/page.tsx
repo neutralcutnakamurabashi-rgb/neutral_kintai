@@ -54,7 +54,7 @@ export default async function MonthlyPage() {
 
   return (
     <AdminShell
-      title="月次集計・確定"
+      title="月次勤怠・確定"
       description={`締め期間: ${period.start} 〜 ${period.end}`}
       periodLabel={period.label}
       actions={
@@ -139,7 +139,7 @@ export default async function MonthlyPage() {
             </SectionBlock>
           )}
 
-        <SectionBlock title="従業員別月次集計">
+        <SectionBlock title="従業員別月次勤怠">
           <p className="mb-3 text-xs text-muted-foreground">
             従業員名をクリックすると、その人の1ヶ月分の出退勤一覧を表示します。
             {session.role === "OWNER" && period.status === "open" && (

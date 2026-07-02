@@ -57,7 +57,7 @@ export function MonthlyCloseAlerts({
         .map((session) => `${session.workDateLabel} ${session.employeeName}`)
         .join("、")}${unclosedSessions.length > 3 ? " ほか" : ""}。勤務一覧の「退社を入力」から修正できます。`,
       href: "/admin/monthly",
-      actionLabel: "月次集計を開く",
+      actionLabel: "月次勤怠を開く",
     });
   }
 

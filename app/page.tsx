@@ -56,7 +56,7 @@ const screens = [
   },
   {
     href: "/admin/monthly",
-    title: "月次集計・確定",
+    title: "月次勤怠・確定",
     description: "21日〜20日締め → GAS連携",
     icon: LayoutDashboard,
     tag: "オーナー",
