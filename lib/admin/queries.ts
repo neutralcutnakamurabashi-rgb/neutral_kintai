@@ -132,8 +132,6 @@ export async function getDashboardData(session: SessionUser): Promise<{
   function salesFields(employeeId: string) {
     const sales = salesSnapshots.get(employeeId);
     return {
-      todaySales: sales?.todayAmount ?? null,
-      todayCustomers: sales?.todayCustomerCount ?? null,
       latestSales: sales?.latestAmount ?? null,
       latestCustomers: sales?.latestCustomerCount ?? null,
       latestSalesDateLabel: sales?.latestDateKey

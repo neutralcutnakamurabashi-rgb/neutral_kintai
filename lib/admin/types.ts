@@ -107,8 +107,6 @@ export type DashboardRow = {
   status: AttendanceStatus;
   since: string;
   segment: string;
-  todaySales: number | null;
-  todayCustomers: number | null;
   latestSales: number | null;
   latestCustomers: number | null;
   /** 直近の売上が今日より前の場合の短縮日付ラベル（例: "7/2"）。今日分なら null */
