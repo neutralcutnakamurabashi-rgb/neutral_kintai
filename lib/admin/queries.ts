@@ -36,6 +36,7 @@ import { getEmployeeSalesSnapshots } from "@/lib/sales/queries";
 import {
   formatJstDateKey,
   formatJstDateLabel,
+  formatJstDateShort,
   formatJstTime,
 } from "@/lib/time/dates";
 import { buildEffectiveWorkSession } from "@/lib/time/sync-session";
@@ -133,6 +134,11 @@ export async function getDashboardData(session: SessionUser): Promise<{
     return {
       todaySales: sales?.todayAmount ?? null,
       todayCustomers: sales?.todayCustomerCount ?? null,
+      latestSales: sales?.latestAmount ?? null,
+      latestCustomers: sales?.latestCustomerCount ?? null,
+      latestSalesDateLabel: sales?.latestDateKey
+        ? formatJstDateShort(sales.latestDateKey)
+        : null,
       periodSales: sales?.periodAmount ?? 0,
       periodCustomers: sales?.periodCustomerCount ?? 0,
     };

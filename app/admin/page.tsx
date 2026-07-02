@@ -84,7 +84,7 @@ export default async function AdminDashboardPage() {
                     "店舗",
                     "状態",
                     "開始",
-                    "今日の売上",
+                    "直近の売上",
                     "今月累計",
                     "セグメント",
                   ]
@@ -117,9 +117,19 @@ export default async function AdminDashboardPage() {
 
                     if (showSales) {
                       base.push(
-                        row.todaySales != null
-                          ? `${formatSalesYen(row.todaySales)}（${row.todayCustomers ?? 0}客）`
-                          : "—",
+                        row.latestSales != null ? (
+                          <span key={`${row.employeeId}-latest-sales`}>
+                            {formatSalesYen(row.latestSales)}（
+                            {row.latestCustomers ?? 0}客）
+                            {row.latestSalesDateLabel && (
+                              <span className="ml-1 text-xs text-muted-foreground">
+                                {row.latestSalesDateLabel}時点
+                              </span>
+                            )}
+                          </span>
+                        ) : (
+                          "—"
+                        ),
                         row.periodSales > 0
                           ? `${formatSalesYen(row.periodSales)}（${row.periodCustomers}客）`
                           : "—",

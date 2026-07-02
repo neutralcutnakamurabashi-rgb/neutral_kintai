@@ -35,6 +35,15 @@ export function formatJstDateLabel(dateKey: string): string {
   });
 }
 
+export function formatJstDateShort(dateKey: string): string {
+  const date = parseWorkDate(dateKey);
+  return date.toLocaleDateString("ja-JP", {
+    timeZone: JST_TIMEZONE,
+    month: "numeric",
+    day: "numeric",
+  });
+}
+
 export function diffMinutes(start: Date, end: Date): number {
   return Math.max(0, Math.floor((end.getTime() - start.getTime()) / 60000));
 }
