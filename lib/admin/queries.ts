@@ -25,7 +25,9 @@ import type { AttendanceStatus } from "@/lib/attendance/status";
 import {
   minutesToDecimalHours,
   minutesToHourDisplay,
+  roundMinutesForPayroll,
 } from "@/lib/time/compute-session";
+import { REGULAR_MINUTES_PER_DAY } from "@/lib/time/constants";
 import { sumPaidLeaveUsageInPeriod } from "@/lib/paid-leave/balance";
 import { formatLeaveDaysShort } from "@/lib/paid-leave/format";
 import { EMPLOYEE_ORDER_BY } from "@/lib/employee/sort-order";
@@ -338,9 +340,10 @@ export async function getMonthlySummaries(
 
       workingDays += 1;
       if (computed.totalWorkMinutes != null) {
-        totalMinutes += computed.totalWorkMinutes;
-        regularMinutes += computed.regularMinutes ?? 0;
-        overtimeMinutes += computed.overtimeMinutes ?? 0;
+        const roundedTotal = roundMinutesForPayroll(computed.totalWorkMinutes);
+        totalMinutes += roundedTotal;
+        regularMinutes += Math.min(roundedTotal, REGULAR_MINUTES_PER_DAY);
+        overtimeMinutes += Math.max(0, roundedTotal - REGULAR_MINUTES_PER_DAY);
       }
     }
 
@@ -358,9 +361,9 @@ export async function getMonthlySummaries(
       homeStoreId: employee.homeStoreId,
       employmentType: employee.employmentType,
       workingDays,
-      totalHours: Math.round((totalMinutes / 60) * 10) / 10,
-      regularHours: Math.round((regularMinutes / 60) * 10) / 10,
-      overtimeHours: Math.round((overtimeMinutes / 60) * 10) / 10,
+      totalHours: totalMinutes / 60,
+      regularHours: regularMinutes / 60,
+      overtimeHours: overtimeMinutes / 60,
       paidLeaveDays,
       paidLeaveDaysLabel:
         paidLeaveDays > 0 ? formatLeaveDaysShort(paidLeaveDays) : "—",

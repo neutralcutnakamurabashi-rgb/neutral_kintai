@@ -2,6 +2,8 @@ import type { ClosingPeriod } from "@/lib/admin/context";
 import { eachDateKeyInPeriod } from "@/lib/admin/context";
 import { sumPaidLeaveUsageInPeriod } from "@/lib/paid-leave/balance";
 import { buildEffectiveWorkSession } from "@/lib/time/sync-session";
+import { roundMinutesForPayroll } from "@/lib/time/compute-session";
+import { REGULAR_MINUTES_PER_DAY } from "@/lib/time/constants";
 import { prisma } from "@/lib/prisma";
 
 export type EmployeeMonthlyAggregate = {
@@ -38,9 +40,10 @@ export async function aggregateEmployeeMonth(
 
     workingDays += 1;
     if (computed.totalWorkMinutes != null) {
-      totalMinutes += computed.totalWorkMinutes;
-      regularMinutes += computed.regularMinutes ?? 0;
-      overtimeMinutes += computed.overtimeMinutes ?? 0;
+      const roundedTotal = roundMinutesForPayroll(computed.totalWorkMinutes);
+      totalMinutes += roundedTotal;
+      regularMinutes += Math.min(roundedTotal, REGULAR_MINUTES_PER_DAY);
+      overtimeMinutes += Math.max(0, roundedTotal - REGULAR_MINUTES_PER_DAY);
     }
   }
 
