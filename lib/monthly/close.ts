@@ -96,7 +96,10 @@ export async function closeMonthlyPeriod(
   const monthlyAggregates = await Promise.all(
     employees.map((employee) => aggregateEmployeeMonth(employee.id, period)),
   );
-  const storeAggregates = await aggregateStoreSummaries(period);
+  const storeAggregates = await aggregateStoreSummaries(
+    employees.map((employee) => employee.id),
+    period,
+  );
 
   const gasRowsByEmployee = await Promise.all(
     employees.map(async (employee) => ({
@@ -148,6 +151,7 @@ export async function closeMonthlyPeriod(
           employeeId: item.employeeId,
           storeId: item.storeId,
           workMinutes: item.workMinutes,
+          overtimeMinutes: item.overtimeMinutes,
           moveMinutes: item.moveMinutes,
         })),
       });

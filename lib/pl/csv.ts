@@ -2,13 +2,21 @@ import type { StorePlSummary } from "@/lib/admin/types";
 import { buildPlStoreTotals, roundPlHours } from "@/lib/pl/summary";
 
 export function plSummariesToCsv(rows: StorePlSummary[]): string {
-  const header = ["従業員", "店舗", "稼働時間(h)", "移動時間(h)", "合計(h)"];
+  const header = [
+    "従業員",
+    "店舗",
+    "稼働時間(h)",
+    "残業時間(h)",
+    "移動時間(h)",
+    "合計(h)",
+  ];
   const lines = rows.map((row) => {
     const total = roundPlHours(row.workHours + row.moveHours);
     return [
       row.employeeName,
       row.storeName,
       String(row.workHours),
+      String(row.overtimeHours),
       String(row.moveHours),
       String(total),
     ];
@@ -20,6 +28,7 @@ export function plSummariesToCsv(rows: StorePlSummary[]): string {
     "【店舗合計】",
     item.storeName,
     String(item.workHours),
+    String(item.overtimeHours),
     String(item.moveHours),
     String(item.totalHours),
   ]);

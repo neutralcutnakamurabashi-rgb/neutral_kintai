@@ -331,8 +331,9 @@ model StoreSummary {
   monthlyCloseId String @map("monthly_close_id")
   employeeId     String @map("employee_id")
   storeId        String @map("store_id")
-  workMinutes    Int    @map("work_minutes")
-  moveMinutes    Int    @map("move_minutes")
+  workMinutes     Int @map("work_minutes")
+  moveMinutes     Int @map("move_minutes")
+  overtimeMinutes Int @default(0) @map("overtime_minutes")
 
   monthlyClose MonthlyClose @relation(fields: [monthlyCloseId], references: [id], onDelete: Cascade)
   employee     Employee     @relation(fields: [employeeId], references: [id])

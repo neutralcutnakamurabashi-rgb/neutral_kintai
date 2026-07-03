@@ -1,8 +1,15 @@
+import Link from "next/link";
+
 import {
   requireAdminSession,
   getClosingPeriod,
 } from "@/lib/admin/context";
-import { getAdminStores, getPlSummaries } from "@/lib/admin/queries";
+import {
+  getAdminStores,
+  getPlSummaries,
+  getPlSummariesForRange,
+} from "@/lib/admin/queries";
+import type { StorePlSummary } from "@/lib/admin/types";
 import { PlExportButton } from "@/components/admin/pl-export-button";
 import {
   AdminShell,
@@ -10,17 +17,57 @@ import {
   SectionBlock,
 } from "@/components/layout/admin-shell";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { buildPlStoreTotals, roundPlHours, sumPlRows } from "@/lib/pl/summary";
+import { getCalendarMonthRange, shiftMonthKey } from "@/lib/monthly/period";
+import { cn } from "@/lib/utils";
 
-export default async function PlPage() {
+type PlTab = "closing" | "calendar";
+
+function tabHref(tab: PlTab, monthKey: string): string {
+  return tab === "calendar"
+    ? `/admin/pl?period=calendar&month=${monthKey}`
+    : "/admin/pl?period=closing";
+}
+
+export default async function PlPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ period?: string; month?: string }>;
+}) {
   const session = await requireAdminSession();
-  const [period, plResult, stores] = await Promise.all([
-    getClosingPeriod(),
-    getPlSummaries(session),
-    getAdminStores(session),
-  ]);
+  const params = await searchParams;
+  const tab: PlTab = params.period === "calendar" ? "calendar" : "closing";
 
-  const { rows: plSummaries, source } = plResult;
+  const stores = await getAdminStores(session);
+
+  let periodLabel: string;
+  let periodDescription: string;
+  let plSummaries: StorePlSummary[];
+  let source: "closed" | "live";
+  let calendarMonthKey: string;
+
+  if (tab === "calendar") {
+    const range = getCalendarMonthRange(params.month);
+    calendarMonthKey = range.monthKey;
+    periodLabel = range.label;
+    periodDescription = `${range.label}（暦月・1日〜末日）の店舗別稼働時間`;
+    plSummaries = await getPlSummariesForRange(
+      session,
+      range.startDate,
+      range.endDate,
+    );
+    source = "live";
+  } else {
+    calendarMonthKey = getCalendarMonthRange().monthKey;
+    const period = await getClosingPeriod();
+    periodLabel = period.label;
+    periodDescription = `締め期間 ${period.label}（21日〜翌20日）の店舗別稼働時間`;
+    const result = await getPlSummaries(session);
+    plSummaries = result.rows;
+    source = result.source;
+  }
+
   const storeTotals = buildPlStoreTotals(
     stores.map((store) => store.name),
     plSummaries,
@@ -35,32 +82,84 @@ export default async function PlPage() {
   return (
     <AdminShell
       title="PL用店舗別出力"
-      description="人件費配分用 — 店舗稼働時間と移動時間"
-      periodLabel={period.label}
+      description="人件費配分用 — 店舗稼働・残業・移動時間"
+      periodLabel={periodLabel}
       actions={
-        <PlExportButton rows={plSummaries} periodLabel={period.label} />
+        <PlExportButton rows={plSummaries} periodLabel={periodLabel} />
       }
     >
       <div className="space-y-8">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex overflow-hidden rounded-lg ring-1 ring-foreground/10">
+            <Link
+              href={tabHref("closing", calendarMonthKey)}
+              className={cn(
+                "px-3 py-1.5 text-sm transition-colors",
+                tab === "closing"
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-card hover:bg-muted/40",
+              )}
+            >
+              締め期間（21〜20日）
+            </Link>
+            <Link
+              href={tabHref("calendar", calendarMonthKey)}
+              className={cn(
+                "px-3 py-1.5 text-sm transition-colors",
+                tab === "calendar"
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-card hover:bg-muted/40",
+              )}
+            >
+              暦月（損益計算書用）
+            </Link>
+          </div>
+
+          {tab === "calendar" && (
+            <div className="flex items-center gap-2">
+              <Link
+                href={tabHref("calendar", shiftMonthKey(calendarMonthKey, -1))}
+                className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+              >
+                ← 前月
+              </Link>
+              <span className="text-sm font-medium tabular-nums">
+                {periodLabel}
+              </span>
+              <Link
+                href={tabHref("calendar", shiftMonthKey(calendarMonthKey, 1))}
+                className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+              >
+                翌月 →
+              </Link>
+            </div>
+          )}
+        </div>
+
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <span>締め期間 {period.label} の店舗別稼働時間。</span>
-          <Badge variant={source === "closed" ? "success" : "outline"}>
-            {source === "closed" ? "確定データ" : "リアルタイム集計"}
-          </Badge>
-          {source === "live" && period.status === "open" && (
-            <span>月次確定後は確定値に切り替わります。</span>
+          <span>{periodDescription}。</span>
+          {tab === "closing" && (
+            <>
+              <Badge variant={source === "closed" ? "success" : "outline"}>
+                {source === "closed" ? "確定データ" : "リアルタイム集計"}
+              </Badge>
+              {source === "live" && (
+                <span>月次確定後は確定値に切り替わります。</span>
+              )}
+            </>
           )}
         </div>
 
         <SectionBlock title="店舗別合計">
           <DataTable
-            headers={["店舗", "稼働時間", "移動時間", "合計"]}
+            headers={["店舗", "稼働時間", "残業時間", "移動時間", "合計"]}
             rows={
               storeTotals.length > 0
                 ? [
                     ...storeTotals.map((item) => [
                       item.storeName,
                       `${item.workHours}h`,
+                      `${item.overtimeHours}h`,
                       `${item.moveHours}h`,
                       `${item.totalHours}h`,
                     ]),
@@ -71,6 +170,9 @@ export default async function PlPage() {
                       <span key="grand-work" className="font-semibold tabular-nums">
                         {grandTotal.workHours}h
                       </span>,
+                      <span key="grand-overtime" className="font-semibold tabular-nums">
+                        {grandTotal.overtimeHours}h
+                      </span>,
                       <span key="grand-move" className="font-semibold tabular-nums">
                         {grandTotal.moveHours}h
                       </span>,
@@ -79,24 +181,25 @@ export default async function PlPage() {
                       </span>,
                     ],
                   ]
-                : [["（データなし）", "—", "—", "—"]]
+                : [["（データなし）", "—", "—", "—", "—"]]
             }
           />
         </SectionBlock>
 
         <SectionBlock title="全データ一覧">
           <DataTable
-            headers={["従業員", "店舗", "稼働時間", "移動時間", "合計"]}
+            headers={["従業員", "店舗", "稼働時間", "残業時間", "移動時間", "合計"]}
             rows={
               plSummaries.length > 0
                 ? plSummaries.map((row) => [
                     row.employeeName,
                     row.storeName,
                     `${row.workHours}h`,
+                    `${row.overtimeHours}h`,
                     `${row.moveHours}h`,
                     `${roundPlHours(row.workHours + row.moveHours)}h`,
                   ])
-                : [["（データなし）", "—", "—", "—", "—"]]
+                : [["（データなし）", "—", "—", "—", "—", "—"]]
             }
           />
         </SectionBlock>
@@ -104,13 +207,14 @@ export default async function PlPage() {
         {byStore.map(({ store, rows, totals }) => (
           <SectionBlock key={store.id} title={store.name}>
             <DataTable
-              headers={["従業員", "稼働", "移動", "合計"]}
+              headers={["従業員", "稼働", "残業", "移動", "合計"]}
               rows={
                 rows.length > 0
                   ? [
                       ...rows.map((row) => [
                         row.employeeName,
                         `${row.workHours}h`,
+                        `${row.overtimeHours}h`,
                         `${row.moveHours}h`,
                         `${roundPlHours(row.workHours + row.moveHours)}h`,
                       ]),
@@ -123,6 +227,12 @@ export default async function PlPage() {
                           className="font-semibold tabular-nums"
                         >
                           {totals.workHours}h
+                        </span>,
+                        <span
+                          key={`${store.id}-overtime`}
+                          className="font-semibold tabular-nums"
+                        >
+                          {totals.overtimeHours}h
                         </span>,
                         <span
                           key={`${store.id}-move`}
@@ -138,7 +248,7 @@ export default async function PlPage() {
                         </span>,
                       ],
                     ]
-                  : [["（データなし）", "—", "—", "—"]]
+                  : [["（データなし）", "—", "—", "—", "—"]]
               }
             />
           </SectionBlock>

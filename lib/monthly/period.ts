@@ -53,3 +53,40 @@ export function nextClosingPeriod(currentEndDate: Date): {
 export function formatPeriodRange(startDate: Date, endDate: Date): string {
   return `${formatJstDateKey(startDate)} 〜 ${formatJstDateKey(endDate)}`;
 }
+
+export type CalendarMonthRange = {
+  monthKey: string;
+  startDate: Date;
+  endDate: Date;
+  label: string;
+};
+
+function currentJstMonthKey(): string {
+  return formatJstDateKey(new Date()).slice(0, 7);
+}
+
+export function getCalendarMonthRange(monthKey?: string): CalendarMonthRange {
+  const key = monthKey ?? currentJstMonthKey();
+  const [year, month] = key.split("-").map(Number);
+
+  const startDate = parseWorkDate(`${key}-01`);
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const endDate = parseWorkDate(
+    `${key}-${String(lastDay).padStart(2, "0")}`,
+  );
+
+  return {
+    monthKey: key,
+    startDate,
+    endDate,
+    label: `${year}年${month}月`,
+  };
+}
+
+export function shiftMonthKey(monthKey: string, delta: number): string {
+  const [year, month] = monthKey.split("-").map(Number);
+  const shifted = new Date(Date.UTC(year, month - 1 + delta, 1));
+  return `${shifted.getUTCFullYear()}-${String(
+    shifted.getUTCMonth() + 1,
+  ).padStart(2, "0")}`;
+}

@@ -192,6 +192,7 @@ export type StorePlSummary = {
   employeeName: string;
   storeName: string;
   workHours: number;
+  overtimeHours: number;
   moveHours: number;
 };
 

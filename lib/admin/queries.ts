@@ -40,6 +40,7 @@ import {
   formatJstTime,
 } from "@/lib/time/dates";
 import { buildEffectiveWorkSession } from "@/lib/time/sync-session";
+import { aggregateStoreSummaries } from "@/lib/monthly/aggregate";
 import { prisma } from "@/lib/prisma";
 
 function mapRole(role: UserRole): AdminEmployee["role"] {
@@ -201,6 +202,21 @@ export async function getDashboardData(session: SessionUser): Promise<{
   return { todayLabel: formatTodayLabel(), stats, rows };
 }
 
+function mergeConsecutiveStoreSegments(
+  segments: DailyRecord["storeSegments"],
+): DailyRecord["storeSegments"] {
+  const merged: DailyRecord["storeSegments"] = [];
+  for (const segment of segments) {
+    const last = merged[merged.length - 1];
+    if (last && last.storeId === segment.storeId) {
+      last.end = segment.end;
+    } else {
+      merged.push({ ...segment });
+    }
+  }
+  return merged;
+}
+
 export async function getDailyRecords(
   session: SessionUser,
 ): Promise<{ records: DailyRecord[]; stores: AdminStore[] }> {
@@ -269,14 +285,16 @@ export async function getDailyRecords(
             : null,
         status: computed.status as AttendanceStatus,
         segments: computed.segmentSummary,
-        storeSegments: computed.segments
-          .filter((segment) => segment.type === "WORK" && segment.storeId)
-          .map((segment) => ({
-            storeId: segment.storeId as string,
-            storeName: storeNames.get(segment.storeId as string) ?? "—",
-            start: formatJstTime(segment.startedAt),
-            end: segment.endedAt ? formatJstTime(segment.endedAt) : null,
-          })),
+        storeSegments: mergeConsecutiveStoreSegments(
+          computed.segments
+            .filter((segment) => segment.type === "WORK" && segment.storeId)
+            .map((segment) => ({
+              storeId: segment.storeId as string,
+              storeName: storeNames.get(segment.storeId as string) ?? "—",
+              start: formatJstTime(segment.startedAt),
+              end: segment.endedAt ? formatJstTime(segment.endedAt) : null,
+            })),
+        ),
         hasCorrection: pendingKeys.has(`${employee.id}:${dateKey}`),
         isActive: !computed.endedAt,
         hasStoreMove: computed.segments.some((segment) => segment.type === "MOVE"),
@@ -387,6 +405,37 @@ export async function getMonthlySummaries(
   return summaries;
 }
 
+async function computeLivePlRows(
+  session: SessionUser,
+  startDate: Date,
+  endDate: Date,
+): Promise<StorePlSummary[]> {
+  const employees = await getAdminEmployees(session);
+  const storeNames = await getStoreNameMap();
+
+  const aggregates = await aggregateStoreSummaries(
+    employees.map((employee) => employee.id),
+    { startDate, endDate },
+  );
+  const employeeNames = new Map(
+    employees.map((employee) => [employee.id, employee.fullName]),
+  );
+
+  return aggregates
+    .map((item) => ({
+      employeeName: employeeNames.get(item.employeeId) ?? "—",
+      storeName: storeNames.get(item.storeId) ?? item.storeId,
+      workHours: minutesToDecimalHours(item.workMinutes),
+      overtimeHours: minutesToDecimalHours(item.overtimeMinutes),
+      moveHours: minutesToDecimalHours(item.moveMinutes),
+    }))
+    .sort((a, b) =>
+      `${a.storeName}-${a.employeeName}`.localeCompare(
+        `${b.storeName}-${b.employeeName}`,
+      ),
+    );
+}
+
 export async function getPlSummaries(
   session: SessionUser,
 ): Promise<PlSummaryResult> {
@@ -413,104 +462,25 @@ export async function getPlSummaries(
           employeeName: row.employee.fullName,
           storeName: row.store.name,
           workHours: minutesToDecimalHours(row.workMinutes),
+          overtimeHours: minutesToDecimalHours(row.overtimeMinutes),
           moveHours: minutesToDecimalHours(row.moveMinutes),
         })),
       };
     }
   }
 
-  const storeNames = await getStoreNameMap();
-
-  const sessions = await prisma.workSession.findMany({
-    where: {
-      workDate: {
-        gte: period.startDate,
-        lte: period.endDate,
-      },
-      employee: employeeFilter,
-    },
-    include: {
-      employee: { select: { fullName: true } },
-      segments: true,
-    },
-  });
-
-  const totals = new Map<
-    string,
-    {
-      employeeName: string;
-      storeName: string;
-      workMinutes: number;
-      moveMinutes: number;
-    }
-  >();
-
-  for (const session of sessions) {
-    const segments = [...session.segments].sort(
-      (a, b) => a.startedAt.getTime() - b.startedAt.getTime(),
-    );
-    const storeMinutes = new Map<string, { work: number; move: number }>();
-    let lastWorkStoreId: string | null = null;
-
-    for (const segment of segments) {
-      if (!segment.endedAt) continue;
-
-      const minutes = Math.max(
-        0,
-        Math.floor(
-          (segment.endedAt.getTime() - segment.startedAt.getTime()) / 60_000,
-        ),
-      );
-
-      if (segment.type === "WORK" && segment.storeId) {
-        const current = storeMinutes.get(segment.storeId) ?? {
-          work: 0,
-          move: 0,
-        };
-        current.work += minutes;
-        storeMinutes.set(segment.storeId, current);
-        lastWorkStoreId = segment.storeId;
-      }
-
-      if (segment.type === "MOVE" && lastWorkStoreId) {
-        const current = storeMinutes.get(lastWorkStoreId) ?? {
-          work: 0,
-          move: 0,
-        };
-        current.move += minutes;
-        storeMinutes.set(lastWorkStoreId, current);
-      }
-    }
-
-    for (const [storeId, minutes] of storeMinutes) {
-      const key = `${session.employee.fullName}:${storeId}`;
-      const current = totals.get(key) ?? {
-        employeeName: session.employee.fullName,
-        storeName: storeNames.get(storeId) ?? storeId,
-        workMinutes: 0,
-        moveMinutes: 0,
-      };
-      current.workMinutes += minutes.work;
-      current.moveMinutes += minutes.move;
-      totals.set(key, current);
-    }
-  }
-
   return {
     source: "live",
-    rows: Array.from(totals.values())
-      .map((item) => ({
-        employeeName: item.employeeName,
-        storeName: item.storeName,
-        workHours: minutesToDecimalHours(item.workMinutes),
-        moveHours: minutesToDecimalHours(item.moveMinutes),
-      }))
-      .sort((a, b) =>
-        `${a.storeName}-${a.employeeName}`.localeCompare(
-          `${b.storeName}-${b.employeeName}`,
-        ),
-      ),
+    rows: await computeLivePlRows(session, period.startDate, period.endDate),
   };
+}
+
+export async function getPlSummariesForRange(
+  session: SessionUser,
+  startDate: Date,
+  endDate: Date,
+): Promise<StorePlSummary[]> {
+  return computeLivePlRows(session, startDate, endDate);
 }
 
 export async function getAuditLogs(): Promise<AuditLogItem[]> {
