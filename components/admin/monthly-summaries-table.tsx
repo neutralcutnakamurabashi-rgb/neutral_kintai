@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ArrowRight } from "lucide-react";
 
 import { ActiveAttendanceEditor } from "@/components/admin/active-attendance-editor";
 import { ActiveClockOutEditor } from "@/components/admin/active-clock-out-editor";
@@ -60,6 +61,7 @@ export function MonthlySummariesTable({
 
   const detailHeaders = [
     "日付",
+    "店舗",
     "出社",
     "休憩",
     "退社",
@@ -303,6 +305,35 @@ export function MonthlySummariesTable({
                         className="border-b border-border/60 last:border-0"
                       >
                         <td className="px-4 py-2.5">{row.dateLabel}</td>
+                        <td className="px-4 py-2.5">
+                          {row.storeSegments.length > 0 ? (
+                            <div className="flex flex-wrap items-center gap-1">
+                              {row.storeSegments.map((segment, index) => (
+                                <div
+                                  key={`${row.id}-store-${index}`}
+                                  className="flex items-center gap-1"
+                                >
+                                  {index > 0 && (
+                                    <ArrowRight className="size-3 text-muted-foreground" />
+                                  )}
+                                  <Badge variant="outline">
+                                    {segment.storeName}
+                                    {row.hasStoreMove && (
+                                      <span className="ml-1 text-muted-foreground">
+                                        {segment.start}
+                                        {segment.end ? `–${segment.end}` : "–"}
+                                      </span>
+                                    )}
+                                  </Badge>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="text-muted-foreground">
+                              {row.storeName}
+                            </span>
+                          )}
+                        </td>
                         <td className="px-4 py-2.5 tabular-nums">
                           {row.clockIn ?? "—"}
                         </td>

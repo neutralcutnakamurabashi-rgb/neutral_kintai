@@ -269,6 +269,14 @@ export async function getDailyRecords(
             : null,
         status: computed.status as AttendanceStatus,
         segments: computed.segmentSummary,
+        storeSegments: computed.segments
+          .filter((segment) => segment.type === "WORK" && segment.storeId)
+          .map((segment) => ({
+            storeId: segment.storeId as string,
+            storeName: storeNames.get(segment.storeId as string) ?? "—",
+            start: formatJstTime(segment.startedAt),
+            end: segment.endedAt ? formatJstTime(segment.endedAt) : null,
+          })),
         hasCorrection: pendingKeys.has(`${employee.id}:${dateKey}`),
         isActive: !computed.endedAt,
         hasStoreMove: computed.segments.some((segment) => segment.type === "MOVE"),
@@ -404,8 +412,8 @@ export async function getPlSummaries(
         rows: closedRows.map((row) => ({
           employeeName: row.employee.fullName,
           storeName: row.store.name,
-          workHours: Math.round((row.workMinutes / 60) * 10) / 10,
-          moveHours: Math.round((row.moveMinutes / 60) * 10) / 10,
+          workHours: minutesToDecimalHours(row.workMinutes),
+          moveHours: minutesToDecimalHours(row.moveMinutes),
         })),
       };
     }
@@ -494,8 +502,8 @@ export async function getPlSummaries(
       .map((item) => ({
         employeeName: item.employeeName,
         storeName: item.storeName,
-        workHours: Math.round((item.workMinutes / 60) * 10) / 10,
-        moveHours: Math.round((item.moveMinutes / 60) * 10) / 10,
+        workHours: minutesToDecimalHours(item.workMinutes),
+        moveHours: minutesToDecimalHours(item.moveMinutes),
       }))
       .sort((a, b) =>
         `${a.storeName}-${a.employeeName}`.localeCompare(

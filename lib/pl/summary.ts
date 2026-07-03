@@ -8,7 +8,7 @@ export type PlStoreTotal = {
 };
 
 export function roundPlHours(hours: number): number {
-  return Math.round(hours * 10) / 10;
+  return Math.floor(hours * 2) / 2;
 }
 
 export function sumPlRows(rows: StorePlSummary[]): Omit<PlStoreTotal, "storeName"> {

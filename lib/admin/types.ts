@@ -149,6 +149,12 @@ export type DailyRecord = {
   actualDecimal: number | null;
   status: AttendanceStatus;
   segments: string;
+  storeSegments: Array<{
+    storeId: string;
+    storeName: string;
+    start: string;
+    end: string | null;
+  }>;
   hasCorrection: boolean;
   isActive: boolean;
   hasStoreMove: boolean;
