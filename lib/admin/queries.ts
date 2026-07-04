@@ -9,7 +9,6 @@ import {
   employeeWhereForSession,
   formatTodayLabel,
   getClosingPeriod,
-  homeStoreEmployeeWhereForSession,
   storeWhereForSession,
 } from "@/lib/admin/context";
 import type {
@@ -102,16 +101,6 @@ export async function getAdminEmployees(
   session: SessionUser,
 ): Promise<AdminEmployee[]> {
   return findAdminEmployees(employeeWhereForSession(session));
-}
-
-/**
- * 従業員×日でbuildEffectiveWorkSessionを逐次呼ぶ重いページ（/admin/daily・/admin/monthly）専用。
- * 詳細は homeStoreEmployeeWhereForSession のコメント参照。
- */
-async function getHomeStoreAdminEmployees(
-  session: SessionUser,
-): Promise<AdminEmployee[]> {
-  return findAdminEmployees(homeStoreEmployeeWhereForSession(session));
 }
 
 async function getStoreNameMap(): Promise<Map<string, string>> {
@@ -240,7 +229,7 @@ export async function getDailyRecords(
   session: SessionUser,
 ): Promise<{ records: DailyRecord[]; stores: AdminStore[] }> {
   const period = await getClosingPeriod();
-  const employees = await getHomeStoreAdminEmployees(session);
+  const employees = await getAdminEmployees(session);
   const stores = await getAdminStores(session);
   const storeNames = await getStoreNameMap();
 
@@ -367,7 +356,7 @@ export async function getMonthlySummaries(
   session: SessionUser,
 ): Promise<MonthlyEmployeeSummary[]> {
   const period = await getClosingPeriod();
-  const employees = await getHomeStoreAdminEmployees(session);
+  const employees = await getAdminEmployees(session);
 
   const periodGasSynced =
     period.status === "closed" && period.id

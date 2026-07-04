@@ -63,7 +63,7 @@ export async function getClosingPeriod(): Promise<ClosingPeriod> {
 }
 
 /**
- * 勤怠・売上・PLなどの閲覧系クエリで使う従業員スコープ。
+ * 勤怠（/admin/daily・/admin/monthly）・売上・PLなどの閲覧系クエリで使う従業員スコープ。
  * 店長も自店舗以外で勤務した従業員（人件費按分・多店舗勤務）を把握できるよう
  * 全店舗を対象にする（2026-07-04、宮岸店長が伊関の富士見台店勤務を見られない不具合の対応）。
  * 個人情報の閲覧・編集や、修正申請・有給の承認権限はこれとは別に店舗単位で制限されたまま。
@@ -81,25 +81,6 @@ export function storeWhereForSession(
   session: SessionUser,
 ): Prisma.StoreWhereInput {
   if (session.role === "OWNER" || session.role === "MANAGER") return {};
-  return { id: "__none__" };
-}
-
-/**
- * /admin/daily・/admin/monthly専用の従業員スコープ。
- * 2026-07-04にbuildEffectiveWorkSessionsBulkへの書き換えで性能課題（3分超）は解消済みだが、
- * 店長の閲覧範囲を全店舗に広げるかどうかは別途の権限判断のため、ここでは従来どおり
- * 店長は自店舗の従業員だけに制限したまま据え置いている。全店舗に広げてよければ
- * employeeWhereForSessionへ統一できる。
- */
-export function homeStoreEmployeeWhereForSession(
-  session: SessionUser,
-): Prisma.EmployeeWhereInput {
-  if (session.role === "OWNER") {
-    return { isActive: true };
-  }
-  if (session.role === "MANAGER" && session.storeId) {
-    return { isActive: true, homeStoreId: session.storeId };
-  }
   return { id: "__none__" };
 }
 
