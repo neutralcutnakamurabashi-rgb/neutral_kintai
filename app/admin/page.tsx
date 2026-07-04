@@ -28,7 +28,9 @@ export default async function AdminDashboardPage() {
     getUnclosedSessions(session),
   ]);
   const salesTabName = buildSalesSheetTabName(period.startDate);
-  const showSales = session.role === "OWNER";
+  // 売上・勤務状況の閲覧は店長も全店舗分を見られる（2026-07-04）。
+  // 個人情報詳細への遷移・売上同期の実行操作だけオーナー限定のまま。
+  const isOwner = session.role === "OWNER";
 
   return (
     <AdminShell
@@ -37,13 +39,11 @@ export default async function AdminDashboardPage() {
       periodLabel={period.label}
       actions={
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {showSales && (
-            <SalesSyncButton
-              isOwner
-              periodLabel={period.label}
-              tabName={salesTabName}
-            />
-          )}
+          <SalesSyncButton
+            isOwner={isOwner}
+            periodLabel={period.label}
+            tabName={salesTabName}
+          />
           <Link href="/admin/corrections">
             <Button variant="outline" size="sm">
               申請 {dashboard.stats.pendingCorrectionCount}件
@@ -71,30 +71,26 @@ export default async function AdminDashboardPage() {
         </div>
 
         <SectionBlock title="本日の出勤状況">
-          {showSales && (
+          {isOwner && (
             <p className="mb-3 text-xs text-muted-foreground">
               売上は個人シート（{salesTabName}）から同期します。未登録の従業員は従業員管理で URL を設定してください。
             </p>
           )}
           <DataTable
-            headers={
-              showSales
-                ? [
-                    "従業員",
-                    "店舗",
-                    "状態",
-                    "開始",
-                    "直近の売上",
-                    "今月累計",
-                    "セグメント",
-                  ]
-                : ["従業員", "店舗", "状態", "開始", "セグメント"]
-            }
+            headers={[
+              "従業員",
+              "店舗",
+              "状態",
+              "開始",
+              "直近の売上",
+              "今月累計",
+              "セグメント",
+            ]}
             rows={
               dashboard.rows.length > 0
                 ? dashboard.rows.map((row) => {
                     const base = [
-                      showSales ? (
+                      isOwner ? (
                         <Link
                           key={`${row.employeeId}-name`}
                           href={`/admin/employees/${row.employeeId}`}
@@ -115,26 +111,24 @@ export default async function AdminDashboardPage() {
                       row.since,
                     ];
 
-                    if (showSales) {
-                      base.push(
-                        row.latestSales != null ? (
-                          <span key={`${row.employeeId}-latest-sales`}>
-                            {formatSalesYen(row.latestSales)}（
-                            {row.latestCustomers ?? 0}客）
-                            {row.latestSalesDateLabel && (
-                              <span className="ml-1 text-xs text-muted-foreground">
-                                {row.latestSalesDateLabel}
-                              </span>
-                            )}
-                          </span>
-                        ) : (
-                          "—"
-                        ),
-                        row.periodSales > 0
-                          ? `${formatSalesYen(row.periodSales)}（${row.periodCustomers}客）`
-                          : "—",
-                      );
-                    }
+                    base.push(
+                      row.latestSales != null ? (
+                        <span key={`${row.employeeId}-latest-sales`}>
+                          {formatSalesYen(row.latestSales)}（
+                          {row.latestCustomers ?? 0}客）
+                          {row.latestSalesDateLabel && (
+                            <span className="ml-1 text-xs text-muted-foreground">
+                              {row.latestSalesDateLabel}
+                            </span>
+                          )}
+                        </span>
+                      ) : (
+                        "—"
+                      ),
+                      row.periodSales > 0
+                        ? `${formatSalesYen(row.periodSales)}（${row.periodCustomers}客）`
+                        : "—",
+                    );
 
                     base.push(
                       <span
@@ -147,11 +141,7 @@ export default async function AdminDashboardPage() {
 
                     return base;
                   })
-                : [
-                    showSales
-                      ? ["（データなし）", "—", "—", "—", "—", "—", "—"]
-                      : ["（データなし）", "—", "—", "—", "—"],
-                  ]
+                : [["（データなし）", "—", "—", "—", "—", "—", "—"]]
             }
           />
         </SectionBlock>

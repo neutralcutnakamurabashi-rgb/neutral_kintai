@@ -2,7 +2,7 @@ import type { SessionUser } from "@/lib/auth/types";
 import type { ClosingPeriod } from "@/lib/admin/context";
 import { getClosingPeriod } from "@/lib/admin/context";
 import {
-  aggregateEmployeeMonth,
+  aggregateEmployeeMonths,
   aggregateStoreSummaries,
 } from "@/lib/monthly/aggregate";
 import { buildEmployeeGasRows } from "@/lib/monthly/gas-rows";
@@ -93,12 +93,21 @@ export async function closeMonthlyPeriod(
     orderBy: EMPLOYEE_ORDER_BY,
   });
 
-  const monthlyAggregates = await Promise.all(
-    employees.map((employee) => aggregateEmployeeMonth(employee.id, period)),
-  );
-  const storeAggregates = await aggregateStoreSummaries(
-    employees.map((employee) => employee.id),
-    period,
+  const employeeIds = employees.map((employee) => employee.id);
+  const [monthlyAggregateMap, storeAggregates] = await Promise.all([
+    aggregateEmployeeMonths(employeeIds, period),
+    aggregateStoreSummaries(employeeIds, period),
+  ]);
+  const monthlyAggregates = employees.map(
+    (employee) =>
+      monthlyAggregateMap.get(employee.id) ?? {
+        employeeId: employee.id,
+        workingDays: 0,
+        totalMinutes: 0,
+        regularMinutes: 0,
+        overtimeMinutes: 0,
+        paidLeaveDays: 0,
+      },
   );
 
   const gasRowsByEmployee = await Promise.all(

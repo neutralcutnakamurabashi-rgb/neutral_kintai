@@ -1,5 +1,7 @@
 import type { UserRole } from "@prisma/client";
 
+import type { Prisma } from "@prisma/client";
+
 import type { SessionUser } from "@/lib/auth/types";
 import {
   correctionWhereForSession,
@@ -7,6 +9,7 @@ import {
   employeeWhereForSession,
   formatTodayLabel,
   getClosingPeriod,
+  homeStoreEmployeeWhereForSession,
   storeWhereForSession,
 } from "@/lib/admin/context";
 import type {
@@ -25,10 +28,7 @@ import type { AttendanceStatus } from "@/lib/attendance/status";
 import {
   minutesToDecimalHours,
   minutesToHourDisplay,
-  roundMinutesForPayroll,
 } from "@/lib/time/compute-session";
-import { REGULAR_MINUTES_PER_DAY } from "@/lib/time/constants";
-import { sumPaidLeaveUsageInPeriod } from "@/lib/paid-leave/balance";
 import { formatLeaveDaysShort } from "@/lib/paid-leave/format";
 import { EMPLOYEE_ORDER_BY } from "@/lib/employee/sort-order";
 import { getUnclosedSessionCount } from "@/lib/admin/open-sessions";
@@ -39,8 +39,11 @@ import {
   formatJstDateShort,
   formatJstTime,
 } from "@/lib/time/dates";
-import { buildEffectiveWorkSession } from "@/lib/time/sync-session";
-import { aggregateStoreSummaries } from "@/lib/monthly/aggregate";
+import {
+  buildEffectiveWorkSession,
+  buildEffectiveWorkSessionsBulk,
+} from "@/lib/time/sync-session";
+import { aggregateEmployeeMonths, aggregateStoreSummaries } from "@/lib/monthly/aggregate";
 import { prisma } from "@/lib/prisma";
 
 function mapRole(role: UserRole): AdminEmployee["role"] {
@@ -67,11 +70,11 @@ export async function getAdminStores(session: SessionUser): Promise<AdminStore[]
   });
 }
 
-export async function getAdminEmployees(
-  session: SessionUser,
+async function findAdminEmployees(
+  where: Prisma.EmployeeWhereInput,
 ): Promise<AdminEmployee[]> {
   const employees = await prisma.employee.findMany({
-    where: employeeWhereForSession(session),
+    where,
     include: {
       homeStore: { select: { name: true } },
       user: { select: { email: true } },
@@ -93,6 +96,22 @@ export async function getAdminEmployees(
     salesSpreadsheetId: employee.salesSpreadsheetId,
     loginEmail: employee.user?.email ?? null,
   }));
+}
+
+export async function getAdminEmployees(
+  session: SessionUser,
+): Promise<AdminEmployee[]> {
+  return findAdminEmployees(employeeWhereForSession(session));
+}
+
+/**
+ * 従業員×日でbuildEffectiveWorkSessionを逐次呼ぶ重いページ（/admin/daily・/admin/monthly）専用。
+ * 詳細は homeStoreEmployeeWhereForSession のコメント参照。
+ */
+async function getHomeStoreAdminEmployees(
+  session: SessionUser,
+): Promise<AdminEmployee[]> {
+  return findAdminEmployees(homeStoreEmployeeWhereForSession(session));
 }
 
 async function getStoreNameMap(): Promise<Map<string, string>> {
@@ -221,7 +240,7 @@ export async function getDailyRecords(
   session: SessionUser,
 ): Promise<{ records: DailyRecord[]; stores: AdminStore[] }> {
   const period = await getClosingPeriod();
-  const employees = await getAdminEmployees(session);
+  const employees = await getHomeStoreAdminEmployees(session);
   const stores = await getAdminStores(session);
   const storeNames = await getStoreNameMap();
 
@@ -239,6 +258,11 @@ export async function getDailyRecords(
     ),
   );
 
+  const sessionMap = await buildEffectiveWorkSessionsBulk(
+    employees.map((employee) => employee.id),
+    { startDate: period.startDate, endDate: period.endDate },
+  );
+
   const records: DailyRecord[] = [];
 
   for (const employee of employees) {
@@ -246,7 +270,7 @@ export async function getDailyRecords(
       period.startDate,
       period.endDate,
     )) {
-      const computed = await buildEffectiveWorkSession(employee.id, dateKey);
+      const computed = sessionMap.get(`${employee.id}:${dateKey}`);
       if (!computed?.startedAt) continue;
 
       const workStoreId =
@@ -343,9 +367,7 @@ export async function getMonthlySummaries(
   session: SessionUser,
 ): Promise<MonthlyEmployeeSummary[]> {
   const period = await getClosingPeriod();
-  const employees = await getAdminEmployees(session);
-
-  const summaries: MonthlyEmployeeSummary[] = [];
+  const employees = await getHomeStoreAdminEmployees(session);
 
   const periodGasSynced =
     period.status === "closed" && period.id
@@ -355,54 +377,31 @@ export async function getMonthlySummaries(
         }))?.gasSyncedAt
       : null;
 
-  for (const employee of employees) {
-    let workingDays = 0;
-    let totalMinutes = 0;
-    let regularMinutes = 0;
-    let overtimeMinutes = 0;
+  const aggregates = await aggregateEmployeeMonths(
+    employees.map((employee) => employee.id),
+    period,
+  );
 
-    for (const dateKey of eachDateKeyInPeriod(
-      period.startDate,
-      period.endDate,
-    )) {
-      const computed = await buildEffectiveWorkSession(employee.id, dateKey);
-      if (!computed?.startedAt) continue;
+  return employees.map((employee) => {
+    const aggregate = aggregates.get(employee.id);
+    const paidLeaveDays = aggregate?.paidLeaveDays ?? 0;
 
-      workingDays += 1;
-      if (computed.totalWorkMinutes != null) {
-        const roundedTotal = roundMinutesForPayroll(computed.totalWorkMinutes);
-        totalMinutes += roundedTotal;
-        regularMinutes += Math.min(roundedTotal, REGULAR_MINUTES_PER_DAY);
-        overtimeMinutes += Math.max(0, roundedTotal - REGULAR_MINUTES_PER_DAY);
-      }
-    }
-
-    const paidLeaveDays = await sumPaidLeaveUsageInPeriod(
-      employee.id,
-      period.startDate,
-      period.endDate,
-    );
-
-    const gasSynced = periodGasSynced;
-
-    summaries.push({
+    return {
       employeeId: employee.id,
       employeeName: employee.fullName,
       homeStoreId: employee.homeStoreId,
       employmentType: employee.employmentType,
-      workingDays,
-      totalHours: totalMinutes / 60,
-      regularHours: regularMinutes / 60,
-      overtimeHours: overtimeMinutes / 60,
+      workingDays: aggregate?.workingDays ?? 0,
+      totalHours: (aggregate?.totalMinutes ?? 0) / 60,
+      regularHours: (aggregate?.regularMinutes ?? 0) / 60,
+      overtimeHours: (aggregate?.overtimeMinutes ?? 0) / 60,
       paidLeaveDays,
       paidLeaveDaysLabel:
         paidLeaveDays > 0 ? formatLeaveDaysShort(paidLeaveDays) : "—",
       hourlyRate: employee.hourlyRate,
-      gasSynced,
-    });
-  }
-
-  return summaries;
+      gasSynced: periodGasSynced,
+    };
+  });
 }
 
 async function computeLivePlRows(

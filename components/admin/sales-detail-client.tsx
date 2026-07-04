@@ -5,6 +5,7 @@ import Link from "next/link";
 import { EmployeeSalesEditor } from "@/components/admin/employee-sales-editor";
 import {
   AdminShell,
+  DataTable,
   SectionBlock,
   StatCard,
 } from "@/components/layout/admin-shell";
@@ -13,12 +14,25 @@ import { Button } from "@/components/ui/button";
 import type { AdminSalesManagementDetail } from "@/lib/admin/types";
 import { formatSalesYen } from "@/lib/sales/format";
 
+function sourceLabel(source: AdminSalesManagementDetail["rows"][number]["source"]): string {
+  switch (source) {
+    case "kiosk":
+      return "キオスク";
+    case "admin":
+      return "管理画面";
+    default:
+      return "シート同期";
+  }
+}
+
 export function SalesDetailClient({
   employee,
   periodLabel,
+  isOwner,
 }: {
   employee: AdminSalesManagementDetail;
   periodLabel: string;
+  isOwner: boolean;
 }) {
   return (
     <AdminShell
@@ -80,21 +94,43 @@ export function SalesDetailClient({
           </SectionBlock>
         )}
 
-        <EmployeeSalesEditor
-          employeeId={employee.id}
-          periodLabel={periodLabel}
-          periodStart={employee.periodStart}
-          periodEnd={employee.periodEnd}
-          rows={employee.rows}
-        />
+        {isOwner ? (
+          <EmployeeSalesEditor
+            employeeId={employee.id}
+            periodLabel={periodLabel}
+            periodStart={employee.periodStart}
+            periodEnd={employee.periodEnd}
+            rows={employee.rows}
+          />
+        ) : (
+          <SectionBlock title={`締め期間の売上（${periodLabel}）`}>
+            <DataTable
+              headers={["日付", "売上", "客数", "入力元"]}
+              rows={
+                employee.rows.length > 0
+                  ? employee.rows.map((row) => [
+                      row.dateLabel,
+                      formatSalesYen(row.amount),
+                      `${row.customerCount}客`,
+                      <Badge key={`${row.workDate}-source`} variant="outline">
+                        {sourceLabel(row.source)}
+                      </Badge>,
+                    ])
+                  : [["（データなし）", "—", "—", "—"]]
+              }
+            />
+          </SectionBlock>
+        )}
 
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="outline">Neon 表示</Badge>
-          <Link href={`/admin/employees/${employee.id}`}>
-            <Button variant="ghost" size="sm">
-              スタッフ詳細へ
-            </Button>
-          </Link>
+          {isOwner && (
+            <Link href={`/admin/employees/${employee.id}`}>
+              <Button variant="ghost" size="sm">
+                スタッフ詳細へ
+              </Button>
+            </Link>
+          )}
         </div>
       </div>
     </AdminShell>

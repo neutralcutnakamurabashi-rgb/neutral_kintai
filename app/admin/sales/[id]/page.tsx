@@ -1,4 +1,4 @@
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 
 import {
   requireAdminSession,
@@ -13,9 +13,6 @@ export default async function SalesDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const session = await requireAdminSession();
-  if (session.role !== "OWNER") {
-    redirect("/admin");
-  }
 
   const { id } = await params;
   const [period, employee] = await Promise.all([
@@ -27,5 +24,11 @@ export default async function SalesDetailPage({
     notFound();
   }
 
-  return <SalesDetailClient employee={employee} periodLabel={period.label} />;
+  return (
+    <SalesDetailClient
+      employee={employee}
+      periodLabel={period.label}
+      isOwner={session.role === "OWNER"}
+    />
+  );
 }

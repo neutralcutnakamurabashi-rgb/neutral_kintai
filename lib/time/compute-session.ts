@@ -214,7 +214,7 @@ function calcWorkMinutes(
   return { total, regular, overtime };
 }
 
-function buildSegmentSummary(
+export function buildSegmentSummary(
   segments: SessionSegmentDraft[],
   openMoveToStoreId: string | null,
   storeShortNames: Map<string, string>,

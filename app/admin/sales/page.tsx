@@ -1,5 +1,3 @@
-import { redirect } from "next/navigation";
-
 import {
   requireAdminSession,
   getClosingPeriod,
@@ -10,9 +8,6 @@ import { buildSalesSheetTabName } from "@/lib/sales/tab-name";
 
 export default async function SalesPage() {
   const session = await requireAdminSession();
-  if (session.role !== "OWNER") {
-    redirect("/admin");
-  }
 
   const [period, overview] = await Promise.all([
     getClosingPeriod(),
@@ -26,6 +21,7 @@ export default async function SalesPage() {
       periodEnd={overview.periodEnd}
       tabName={buildSalesSheetTabName(period.startDate)}
       rows={overview.rows}
+      isOwner={session.role === "OWNER"}
     />
   );
 }

@@ -15,12 +15,14 @@ export function SalesClient({
   periodEnd,
   tabName,
   rows,
+  isOwner,
 }: {
   periodLabel: string;
   periodStart: string;
   periodEnd: string;
   tabName: string;
   rows: AdminSalesManagementRow[];
+  isOwner: boolean;
 }) {
   const router = useRouter();
 
@@ -35,7 +37,7 @@ export function SalesClient({
       periodLabel={periodLabel}
       actions={
         <SalesSyncButton
-          isOwner
+          isOwner={isOwner}
           periodLabel={periodLabel}
           tabName={tabName}
         />

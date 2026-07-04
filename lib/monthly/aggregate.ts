@@ -1,7 +1,5 @@
-import type { ClosingPeriod } from "@/lib/admin/context";
 import { eachDateKeyInPeriod } from "@/lib/admin/context";
-import { sumPaidLeaveUsageInPeriod } from "@/lib/paid-leave/balance";
-import { buildEffectiveWorkSession } from "@/lib/time/sync-session";
+import { buildEffectiveWorkSessionsBulk } from "@/lib/time/sync-session";
 import { roundMinutesForPayroll } from "@/lib/time/compute-session";
 import { AUTO_BREAK_MINUTES, REGULAR_MINUTES_PER_DAY } from "@/lib/time/constants";
 import { diffMinutes } from "@/lib/time/dates";
@@ -24,50 +22,78 @@ export type StoreMonthlyAggregate = {
   moveMinutes: number;
 };
 
-export async function aggregateEmployeeMonth(
-  employeeId: string,
-  period: ClosingPeriod,
-): Promise<EmployeeMonthlyAggregate> {
-  let workingDays = 0;
-  let totalMinutes = 0;
-  let regularMinutes = 0;
-  let overtimeMinutes = 0;
+async function sumPaidLeaveUsageInPeriodBulk(
+  employeeIds: string[],
+  startDate: Date,
+  endDate: Date,
+): Promise<Map<string, number>> {
+  if (employeeIds.length === 0) return new Map();
 
-  for (const dateKey of eachDateKeyInPeriod(
-    period.startDate,
-    period.endDate,
-  )) {
-    const computed = await buildEffectiveWorkSession(employeeId, dateKey);
-    if (!computed?.startedAt) continue;
+  const grouped = await prisma.paidLeave.groupBy({
+    by: ["employeeId"],
+    where: {
+      employeeId: { in: employeeIds },
+      leaveDate: { gte: startDate, lte: endDate },
+    },
+    _sum: { days: true },
+  });
 
-    workingDays += 1;
-    if (computed.totalWorkMinutes != null) {
-      const roundedTotal = roundMinutesForPayroll(computed.totalWorkMinutes);
-      totalMinutes += roundedTotal;
-      regularMinutes += Math.min(roundedTotal, REGULAR_MINUTES_PER_DAY);
-      overtimeMinutes += Math.max(0, roundedTotal - REGULAR_MINUTES_PER_DAY);
+  return new Map(grouped.map((item) => [item.employeeId, item._sum.days ?? 0]));
+}
+
+/**
+ * 従業員×日でbuildEffectiveWorkSessionを逐次呼んでいた/admin/monthlyと月次確定処理の
+ * 共通集計ロジック。buildEffectiveWorkSessionsBulkで1回のバルククエリに置き換えている。
+ */
+export async function aggregateEmployeeMonths(
+  employeeIds: string[],
+  period: { startDate: Date; endDate: Date },
+): Promise<Map<string, EmployeeMonthlyAggregate>> {
+  const [sessionMap, paidLeaveMap] = await Promise.all([
+    buildEffectiveWorkSessionsBulk(employeeIds, period),
+    sumPaidLeaveUsageInPeriodBulk(employeeIds, period.startDate, period.endDate),
+  ]);
+
+  const results = new Map<string, EmployeeMonthlyAggregate>();
+
+  for (const employeeId of employeeIds) {
+    let workingDays = 0;
+    let totalMinutes = 0;
+    let regularMinutes = 0;
+    let overtimeMinutes = 0;
+
+    for (const dateKey of eachDateKeyInPeriod(
+      period.startDate,
+      period.endDate,
+    )) {
+      const computed = sessionMap.get(`${employeeId}:${dateKey}`);
+      if (!computed?.startedAt) continue;
+
+      workingDays += 1;
+      if (computed.totalWorkMinutes != null) {
+        const roundedTotal = roundMinutesForPayroll(computed.totalWorkMinutes);
+        totalMinutes += roundedTotal;
+        regularMinutes += Math.min(roundedTotal, REGULAR_MINUTES_PER_DAY);
+        overtimeMinutes += Math.max(0, roundedTotal - REGULAR_MINUTES_PER_DAY);
+      }
     }
+
+    results.set(employeeId, {
+      employeeId,
+      workingDays,
+      totalMinutes,
+      regularMinutes,
+      overtimeMinutes,
+      paidLeaveDays: paidLeaveMap.get(employeeId) ?? 0,
+    });
   }
 
-  const paidLeaveDays = await sumPaidLeaveUsageInPeriod(
-    employeeId,
-    period.startDate,
-    period.endDate,
-  );
-
-  return {
-    employeeId,
-    workingDays,
-    totalMinutes,
-    regularMinutes,
-    overtimeMinutes,
-    paidLeaveDays,
-  };
+  return results;
 }
 
 /**
  * 店舗×従業員ごとの稼働・残業・移動時間を集計する。
- * 残業時間は/admin/monthly（aggregateEmployeeMonth）と同じ「日次30分丸め後に8時間で線引き」の
+ * 残業時間は/admin/monthly（aggregateEmployeeMonths）と同じ「日次30分丸め後に8時間で線引き」の
  * 方式で1日単位に算出し、複数店舗をまたいだ日はその日の実労働時間の店舗別割合で按分する
  * （割合で按分するため、店舗別合計はその日の残業・稼働時間の合計と必ず一致する）。
  *
