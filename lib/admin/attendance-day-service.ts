@@ -8,6 +8,8 @@ import {
   assertOwnerCanEditAttendance,
   buildManualDeviceLabel,
   parseTimeOnDate,
+  recordOwnerBreakOverride,
+  validateBreakMinutes,
   validateTimeValue,
   validateWorkDateInPeriod,
   workDateToDbDate,
@@ -18,6 +20,7 @@ import {
 } from "@/lib/admin/rebuild-time-entries";
 import { statusLabel } from "@/lib/attendance/status";
 import { formatJstDateLabel, formatJstTime, getJstDayBounds } from "@/lib/time/dates";
+import { AUTO_BREAK_MINUTES } from "@/lib/time/constants";
 import { buildEffectiveWorkSession } from "@/lib/time/sync-session";
 import { prisma } from "@/lib/prisma";
 
@@ -125,6 +128,7 @@ export async function getAttendanceDayDetail(
       activeStoreId: computed.activeStoreId,
       clockIn: formatJstTime(computed.startedAt),
       clockOut: computed.endedAt ? formatJstTime(computed.endedAt) : null,
+      breakMinutes: computed.breakMinutesForDisplay,
       blocks,
     },
   };
@@ -437,6 +441,7 @@ export async function saveSegmentAttendance(
     employeeId: string;
     workDate: string;
     blocks: AttendanceTimelineBlock[];
+    breakMinutes?: number;
   },
 ): Promise<
   | { ok: true; message: string }
@@ -457,6 +462,10 @@ export async function saveSegmentAttendance(
 
   const timelineCheck = validateTimelineBlocks(input.workDate, input.blocks);
   if (!timelineCheck.ok) return timelineCheck;
+
+  const breakMinutes = input.breakMinutes ?? AUTO_BREAK_MINUTES;
+  const breakCheck = validateBreakMinutes(breakMinutes);
+  if (!breakCheck.ok) return breakCheck;
 
   const computed = await buildEffectiveWorkSession(
     input.employeeId,
@@ -496,6 +505,20 @@ export async function saveSegmentAttendance(
       detail: `${input.blocks.length}ブロック`,
     },
   });
+
+  const contextStoreId =
+    input.blocks.find((block) => block.kind === "work")?.storeId ??
+    computed.activeStoreId ??
+    undefined;
+  if (contextStoreId) {
+    await recordOwnerBreakOverride(
+      reviewer,
+      input.employeeId,
+      contextStoreId,
+      input.workDate,
+      breakMinutes,
+    );
+  }
 
   const { syncWorkSessionForEmployeeDate } = await import(
     "@/lib/time/sync-session"

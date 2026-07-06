@@ -168,12 +168,14 @@ app/api/admin/employees/[id]/sales/route.ts
 - 既知の軽微な制限: 従業員が店舗間を「移動中」のまさにその瞬間にページを開くと移動先バッジが一時的に欠けることがある（給与計算には影響なし）。
 
 ## Git / デプロイ
-- 現在 main = `2b9725e`（push済み、Vercel自動デプロイ）
-- 未コミットの変更あり: `/admin/daily`・`/admin/monthly`の店長スコープを自店舗のみから全店舗へ拡大（`getHomeStoreAdminEmployees`/`homeStoreEmployeeWhereForSession`を廃止し`getAdminEmployees`/`employeeWhereForSession`に統一。性能面は上記の高速化で解消済みのため対応、2026-07-04）
+- 現在 main = `9bc90f2`（push済み、Vercel自動デプロイ、作業ツリークリーン）
+- 店長のスコープ拡大（`/admin/daily`・`/admin/monthly`含む全画面で全店舗閲覧可）とパフォーマンス改善は完了・反映済み
 - コミット・デプロイはユーザー明示依頼時のみ実行（この方針は継続）
 - このプロジェクトでは `git status` / `git diff` を許可なしで実行できるよう `.claude/settings.local.json`（gitignore対象）を設定済み
 
 ### 直近の主要コミット（新しい順）
+- `9bc90f2` HANDOFF.mdをリポジトリに追加する。
+- `02eaf68` 日次勤怠・月次勤怠の店長スコープをPL・売上・ダッシュボードと同様に全店舗へ拡大する。
 - `2b9725e` 店長がPL・売上・ダッシュボードを全店舗分閲覧できるようにし、日次勤怠・月次勤怠の従業員×日ごとの逐次DB問い合わせをバルク取得に変更して高速化する。
 - `c050992` 月次勤怠の店舗バッジ重複表示を修正し、PL用出力に残業時間と暦月タブを追加する。
 - `7a89d24` 月次勤怠の勤務一覧に店舗列（移動時は矢印付きバッジ）を追加し、PL出力の稼働・移動時間を30分単位切り捨てに統一する。

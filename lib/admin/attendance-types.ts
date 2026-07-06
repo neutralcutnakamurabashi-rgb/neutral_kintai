@@ -23,5 +23,6 @@ export type AttendanceDayDetail = {
   activeStoreId: string | null;
   clockIn: string | null;
   clockOut: string | null;
+  breakMinutes: number;
   blocks: AttendanceTimelineBlock[];
 };

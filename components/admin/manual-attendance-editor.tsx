@@ -17,6 +17,7 @@ export function ManualAttendanceEditor({
   initialWorkDate,
   initialClockIn = "09:00",
   initialClockOut = "18:00",
+  initialBreakMinutes = 60,
   lockWorkDate = false,
   submitLabel = "保存",
   onCancel,
@@ -31,6 +32,7 @@ export function ManualAttendanceEditor({
   initialWorkDate: string;
   initialClockIn?: string;
   initialClockOut?: string;
+  initialBreakMinutes?: number;
   lockWorkDate?: boolean;
   submitLabel?: string;
   onCancel?: () => void;
@@ -41,6 +43,7 @@ export function ManualAttendanceEditor({
   const [workDate, setWorkDate] = useState(initialWorkDate);
   const [clockIn, setClockIn] = useState(initialClockIn);
   const [clockOut, setClockOut] = useState(initialClockOut);
+  const [breakMinutes, setBreakMinutes] = useState(initialBreakMinutes);
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -59,6 +62,7 @@ export function ManualAttendanceEditor({
           workDate,
           clockIn,
           clockOut,
+          breakMinutes,
         }),
       });
       const data = (await res.json()) as {
@@ -98,7 +102,7 @@ export function ManualAttendanceEditor({
     >
       {!compact && (
         <p className="text-xs text-muted-foreground">
-          同日の既存打刻・修正申請は上書きされます。休憩は1時間自動控除。
+          同日の既存打刻・修正申請は上書きされます。
         </p>
       )}
 
@@ -149,6 +153,22 @@ export function ManualAttendanceEditor({
             value={clockOut}
             onChange={(e) => setClockOut(e.target.value)}
             required
+          />
+        </label>
+
+        <label className="space-y-1 text-xs">
+          <span className="text-muted-foreground">休憩（分）</span>
+          <Input
+            type="number"
+            min={0}
+            max={120}
+            step={1}
+            value={breakMinutes}
+            onChange={(e) =>
+              setBreakMinutes(
+                Math.max(0, Math.min(120, Number(e.target.value) || 0)),
+              )
+            }
           />
         </label>
       </div>

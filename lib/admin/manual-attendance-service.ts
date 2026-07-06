@@ -7,7 +7,12 @@ import {
   parseWorkDate,
 } from "@/lib/time/dates";
 import { minutesToDecimalHours } from "@/lib/time/compute-session";
+import { AUTO_BREAK_MINUTES } from "@/lib/time/constants";
 import { syncWorkSessionForEmployeeDate } from "@/lib/time/sync-session";
+import {
+  recordOwnerBreakOverride,
+  validateBreakMinutes,
+} from "@/lib/admin/attendance-shared";
 import { prisma } from "@/lib/prisma";
 
 export type ManualAttendanceInput = {
@@ -16,6 +21,7 @@ export type ManualAttendanceInput = {
   workDate: string;
   clockIn: string;
   clockOut: string;
+  breakMinutes?: number;
 };
 
 export type ManualAttendanceResult =
@@ -75,6 +81,10 @@ export async function createManualAttendance(
   if (!TIME_PATTERN.test(clockIn) || !TIME_PATTERN.test(clockOut)) {
     return { ok: false, error: "時刻は HH:mm 形式で入力してください", status: 400 };
   }
+
+  const breakMinutes = input.breakMinutes ?? AUTO_BREAK_MINUTES;
+  const breakCheck = validateBreakMinutes(breakMinutes);
+  if (!breakCheck.ok) return breakCheck;
 
   const period = await getClosingPeriod();
   if (!period.id || period.status === "closed") {
@@ -170,6 +180,14 @@ export async function createManualAttendance(
       },
     });
   });
+
+  await recordOwnerBreakOverride(
+    reviewer,
+    employeeId,
+    storeId,
+    workDate,
+    breakMinutes,
+  );
 
   const computed = await syncWorkSessionForEmployeeDate(employeeId, workDate);
 

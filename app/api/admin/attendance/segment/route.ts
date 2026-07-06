@@ -14,6 +14,7 @@ export async function POST(request: Request) {
     employeeId?: string;
     workDate?: string;
     blocks?: AttendanceTimelineBlock[];
+    breakMinutes?: number;
   };
 
   if (!body.employeeId || !body.workDate || !body.blocks) {
@@ -24,6 +25,7 @@ export async function POST(request: Request) {
     employeeId: body.employeeId,
     workDate: body.workDate,
     blocks: body.blocks,
+    breakMinutes: body.breakMinutes,
   });
 
   if (!result.ok) {

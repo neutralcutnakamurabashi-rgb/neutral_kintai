@@ -5,6 +5,7 @@ import {
   parseJstDateTime,
   parseWorkDate,
 } from "@/lib/time/dates";
+import { AUTO_BREAK_MINUTES } from "@/lib/time/constants";
 import { prisma } from "@/lib/prisma";
 
 export const TIME_PATTERN = /^\d{2}:\d{2}$/;
@@ -103,4 +104,47 @@ export function buildManualDeviceLabel(userId: string): string {
 
 export function workDateToDbDate(workDate: string): Date {
   return parseWorkDate(workDate);
+}
+
+export function validateBreakMinutes(
+  value: number,
+): { ok: true } | { ok: false; error: string; status: number } {
+  if (!Number.isInteger(value) || value < 0 || value > 120) {
+    return {
+      ok: false,
+      error: "休憩時間は0〜120分の範囲で入力してください",
+      status: 400,
+    };
+  }
+  return { ok: true };
+}
+
+/**
+ * オーナーによる直接編集で休憩時間が既定の1時間から変更された場合、
+ * 承認済みのBREAK修正として記録する（キオスクの修正申請フローと同じ仕組みを再利用）。
+ * 既定値のままなら何もしない（自動控除のまま）。
+ */
+export async function recordOwnerBreakOverride(
+  reviewer: SessionUser,
+  employeeId: string,
+  storeId: string,
+  workDate: string,
+  breakMinutes: number,
+): Promise<void> {
+  if (breakMinutes === AUTO_BREAK_MINUTES) return;
+
+  await prisma.correction.create({
+    data: {
+      employeeId,
+      storeId,
+      workDate: workDateToDbDate(workDate),
+      field: "BREAK",
+      beforeMinutes: AUTO_BREAK_MINUTES,
+      afterMinutes: breakMinutes,
+      reason: "MISMATCH",
+      status: "APPROVED",
+      reviewedAt: new Date(),
+      reviewedById: reviewer.userId,
+    },
+  });
 }

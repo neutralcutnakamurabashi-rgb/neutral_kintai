@@ -35,6 +35,7 @@ export function SegmentAttendanceEditor({
   const router = useRouter();
   const [detail, setDetail] = useState<AttendanceDayDetail | null>(null);
   const [blocks, setBlocks] = useState<AttendanceTimelineBlock[]>([]);
+  const [breakMinutes, setBreakMinutes] = useState(60);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -60,6 +61,7 @@ export function SegmentAttendanceEditor({
               ? data.detail.blocks
               : [emptyWorkBlock(defaultStoreId)],
           );
+          setBreakMinutes(data.detail.breakMinutes);
         }
       })
       .catch((error) => {
@@ -112,6 +114,7 @@ export function SegmentAttendanceEditor({
           employeeId,
           workDate,
           blocks,
+          breakMinutes,
         }),
       });
       const data = (await res.json()) as { message?: string; error?: string };
@@ -144,8 +147,24 @@ export function SegmentAttendanceEditor({
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <p className="text-xs text-muted-foreground">
-        退勤後の詳細修正です。店舗ごとの勤務時間と移動を編集できます。休憩は1時間自動控除のままです。
+        退勤後の詳細修正です。店舗ごとの勤務時間と移動を編集できます。
       </p>
+
+      <label className="block max-w-[10rem] space-y-1 text-xs">
+        <span className="text-muted-foreground">休憩時間（分）</span>
+        <Input
+          type="number"
+          min={0}
+          max={120}
+          step={1}
+          value={breakMinutes}
+          onChange={(event) =>
+            setBreakMinutes(
+              Math.max(0, Math.min(120, Number(event.target.value) || 0)),
+            )
+          }
+        />
+      </label>
 
       <div className="space-y-3">
         {blocks.map((block, index) => (
