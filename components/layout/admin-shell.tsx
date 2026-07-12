@@ -12,9 +12,11 @@ import {
   History,
   LayoutDashboard,
   LogOut,
+  Menu,
   Palmtree,
   TrendingUp,
   Users,
+  X,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -56,6 +58,7 @@ export function AdminShell({
 }) {
   const pathname = usePathname();
   const [user, setUser] = useState<AdminUser | null>(null);
+  const [navOpen, setNavOpen] = useState(false);
 
   useEffect(() => {
     fetch("/api/auth/me")
@@ -64,6 +67,10 @@ export function AdminShell({
       .catch(() => {});
   }, []);
 
+  useEffect(() => {
+    setNavOpen(false);
+  }, [pathname]);
+
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
     window.location.href = "/admin/login";
@@ -71,15 +78,37 @@ export function AdminShell({
 
   return (
     <div className="flex min-h-screen bg-background">
-      <aside className="flex w-56 shrink-0 flex-col border-r border-sidebar-border bg-sidebar">
-        <div className="border-b border-sidebar-border px-4 py-4">
-          <p className="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase">
-            Neutral
-          </p>
-          <h1 className="text-sm font-semibold">勤怠管理</h1>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {periodLabel ?? "—"}
-          </p>
+      {navOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/40 md:hidden"
+          onClick={() => setNavOpen(false)}
+        />
+      )}
+
+      <aside
+        className={cn(
+          "fixed inset-y-0 left-0 z-40 flex w-56 shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-transform duration-200 md:static md:translate-x-0 md:transition-none",
+          navOpen ? "translate-x-0" : "-translate-x-full",
+        )}
+      >
+        <div className="flex items-center justify-between border-b border-sidebar-border px-4 py-4">
+          <div>
+            <p className="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase">
+              Neutral
+            </p>
+            <h1 className="text-sm font-semibold">勤怠管理</h1>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {periodLabel ?? "—"}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setNavOpen(false)}
+            className="rounded-md p-1 text-sidebar-foreground hover:bg-sidebar-accent/60 md:hidden"
+            aria-label="メニューを閉じる"
+          >
+            <X className="size-4" />
+          </button>
         </div>
         <nav className="flex-1 space-y-0.5 p-2">
           {navItems.map((item) => {
@@ -125,12 +154,22 @@ export function AdminShell({
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-background px-6">
-          <div>
-            <h2 className="text-base font-semibold">{title}</h2>
-            {description && (
-              <p className="text-xs text-muted-foreground">{description}</p>
-            )}
+        <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-background px-4 sm:px-6">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setNavOpen(true)}
+              className="rounded-md p-1.5 text-foreground hover:bg-muted md:hidden"
+              aria-label="メニューを開く"
+            >
+              <Menu className="size-5" />
+            </button>
+            <div>
+              <h2 className="text-base font-semibold">{title}</h2>
+              {description && (
+                <p className="text-xs text-muted-foreground">{description}</p>
+              )}
+            </div>
           </div>
           <div className="flex items-center gap-3">
             {actions && <div className="flex items-center gap-2">{actions}</div>}
