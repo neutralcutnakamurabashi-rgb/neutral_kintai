@@ -63,6 +63,12 @@ export async function writeDailySalesToSheet(input: {
     );
 
     if (!rowNumber) {
+      console.warn("[sales-sheet-sync] row not found", {
+        employeeId: input.employeeId,
+        workDateKey: input.workDateKey,
+        tabName,
+        rowsFetched: rows.length,
+      });
       return { synced: false, sheetNote: SALES_SHEET_MANUAL_ENTRY_NOTE };
     }
 
@@ -76,7 +82,14 @@ export async function writeDailySalesToSheet(input: {
     });
 
     return { synced: true, sheetNote: null };
-  } catch {
+  } catch (error) {
+    console.error("[sales-sheet-sync] write failed", {
+      employeeId: input.employeeId,
+      workDateKey: input.workDateKey,
+      tabName,
+      spreadsheetId,
+      error,
+    });
     return { synced: false, sheetNote: SALES_SHEET_MANUAL_ENTRY_NOTE };
   }
 }
