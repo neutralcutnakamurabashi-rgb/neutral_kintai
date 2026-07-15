@@ -72,13 +72,24 @@ export async function writeDailySalesToSheet(input: {
       return { synced: false, sheetNote: SALES_SHEET_MANUAL_ENTRY_NOTE };
     }
 
-    await sheets.spreadsheets.values.update({
+    const updateResponse = await sheets.spreadsheets.values.update({
       spreadsheetId,
       range: `'${tabName}'!C${rowNumber}:D${rowNumber}`,
       valueInputOption: "USER_ENTERED",
       requestBody: {
         values: [[input.amount, input.customerCount]],
       },
+    });
+
+    console.log("[sales-sheet-sync] write ok", {
+      employeeId: input.employeeId,
+      workDateKey: input.workDateKey,
+      tabName,
+      spreadsheetId,
+      rowNumber,
+      values: [input.amount, input.customerCount],
+      updatedRange: updateResponse.data.updatedRange,
+      updatedCells: updateResponse.data.updatedCells,
     });
 
     return { synced: true, sheetNote: null };
