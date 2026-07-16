@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 
 import { ActiveAttendanceEditor } from "@/components/admin/active-attendance-editor";
@@ -41,12 +42,44 @@ export function MonthlySummariesTable({
   isOwner: boolean;
   periodOpen: boolean;
 }) {
+  const router = useRouter();
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string | null>(
     summaries[0]?.employeeId ?? null,
   );
   const [editMode, setEditMode] = useState<EditMode>(null);
+  const [deletingRowId, setDeletingRowId] = useState<string | null>(null);
 
   const canEdit = isOwner && periodOpen;
+
+  async function handleDelete(row: DailyRecord, employeeId: string) {
+    if (
+      !window.confirm(
+        `${row.dateLabel} の勤怠記録を削除します。よろしいですか？（元に戻せません）`,
+      )
+    ) {
+      return;
+    }
+
+    setDeletingRowId(row.id);
+    try {
+      const res = await fetch("/api/admin/attendance/manual", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ employeeId, workDate: row.date }),
+      });
+      const data = (await res.json()) as { message?: string; error?: string };
+      if (!res.ok) {
+        window.alert(data.error ?? "削除に失敗しました");
+        return;
+      }
+      setEditMode(null);
+      router.refresh();
+    } catch {
+      window.alert("通信エラーが発生しました");
+    } finally {
+      setDeletingRowId(null);
+    }
+  }
   const selectedSummary = summaries.find(
     (summary) => summary.employeeId === selectedEmployeeId,
   );
@@ -414,6 +447,18 @@ export function MonthlySummariesTable({
                                     }
                                   >
                                     詳細修正
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    className="text-destructive hover:text-destructive"
+                                    disabled={deletingRowId === row.id}
+                                    onClick={() =>
+                                      handleDelete(row, selectedSummary.employeeId)
+                                    }
+                                  >
+                                    {deletingRowId === row.id ? "削除中…" : "削除"}
                                   </Button>
                                 </>
                               )}

@@ -208,3 +208,96 @@ export async function createManualAttendance(
     actualDecimal,
   };
 }
+
+export type DeleteManualAttendanceInput = {
+  employeeId: string;
+  workDate: string;
+};
+
+export type DeleteManualAttendanceResult =
+  | { ok: true; message: string }
+  | { ok: false; error: string; status: number };
+
+export async function deleteManualAttendance(
+  reviewer: SessionUser,
+  input: DeleteManualAttendanceInput,
+): Promise<DeleteManualAttendanceResult> {
+  if (reviewer.role !== "OWNER") {
+    return {
+      ok: false,
+      error: "勤怠の削除はオーナーのみ実行できます",
+      status: 403,
+    };
+  }
+
+  const { employeeId, workDate } = input;
+
+  if (!employeeId || !workDate) {
+    return { ok: false, error: "入力が不足しています", status: 400 };
+  }
+
+  if (!DATE_PATTERN.test(workDate)) {
+    return { ok: false, error: "日付の形式が正しくありません", status: 400 };
+  }
+
+  const period = await getClosingPeriod();
+  if (!period.id || period.status === "closed") {
+    return {
+      ok: false,
+      error: "確定済みの期間には操作できません",
+      status: 409,
+    };
+  }
+
+  if (!isDateInPeriod(workDate, period.startDate, period.endDate)) {
+    return {
+      ok: false,
+      error: `${period.label}（${formatJstDateKey(period.startDate)} 〜 ${formatJstDateKey(period.endDate)}）の範囲で操作してください`,
+      status: 400,
+    };
+  }
+
+  const employee = await prisma.employee.findUnique({
+    where: { id: employeeId },
+    select: { id: true, fullName: true, isActive: true },
+  });
+
+  if (!employee || !employee.isActive) {
+    return { ok: false, error: "従業員が見つかりません", status: 404 };
+  }
+
+  const { start, end } = getJstDayBounds(workDate);
+
+  await prisma.$transaction(async (tx) => {
+    await tx.timeEntry.deleteMany({
+      where: {
+        employeeId,
+        recordedAt: { gte: start, lt: end },
+      },
+    });
+
+    await tx.correction.deleteMany({
+      where: {
+        employeeId,
+        workDate: parseWorkDate(workDate),
+      },
+    });
+
+    await tx.auditLog.create({
+      data: {
+        userId: reviewer.userId,
+        actorName: reviewer.displayName,
+        action: "ATTENDANCE_DELETED",
+        target: `${employee.fullName} / ${workDate}`,
+        detail: "勤怠記録を削除",
+      },
+    });
+  });
+
+  await syncWorkSessionForEmployeeDate(employeeId, workDate);
+
+  return {
+    ok: true,
+    message: `${employee.fullName} の ${workDate} の勤怠記録を削除しました`,
+  };
+}
