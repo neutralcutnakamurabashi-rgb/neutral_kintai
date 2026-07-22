@@ -1,5 +1,6 @@
 import type { SessionUser } from "@/lib/auth/types";
-import { employeeWhereForSession, getClosingPeriod } from "@/lib/admin/context";
+import { employeeWhereForSession } from "@/lib/admin/context";
+import { getCurrentPayrollPeriod } from "@/lib/monthly/period";
 import { hasSheetsCredentials } from "@/lib/sheets/client";
 import { getSheetsClient } from "@/lib/sheets/client";
 import { parseSpreadsheetIdInput } from "@/lib/sheets/spreadsheet-id";
@@ -104,11 +105,7 @@ export async function syncSalesFromSheets(
     };
   }
 
-  const period = await getClosingPeriod();
-  if (!period.id) {
-    return { ok: false, error: "締め期間が設定されていません", status: 409 };
-  }
-
+  const period = getCurrentPayrollPeriod();
   const tabName = buildSalesSheetTabName(period.startDate);
   const employees = await prisma.employee.findMany({
     where: {

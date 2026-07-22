@@ -8,6 +8,10 @@ import type {
   AdminSalesManagementRow,
 } from "@/lib/admin/types";
 import { EMPLOYEE_ORDER_BY } from "@/lib/employee/sort-order";
+import {
+  getCurrentPayrollPeriod,
+  getPayrollPeriodContainingDate,
+} from "@/lib/monthly/period";
 import { getEmployeeSalesSnapshots } from "@/lib/sales/queries";
 import { writeDailySalesToSheet } from "@/lib/sales/sync-to-sheet";
 import {
@@ -58,7 +62,7 @@ export async function getSalesManagementOverview(): Promise<{
   periodEnd: string;
   rows: AdminSalesManagementRow[];
 }> {
-  const period = await getClosingPeriod();
+  const period = getCurrentPayrollPeriod();
   const todayKey = formatJstDateKey(new Date());
 
   const employees = await prisma.employee.findMany({
@@ -144,7 +148,7 @@ export async function getEmployeePeriodSales(
   periodEnd: string;
   rows: AdminDailySalesRow[];
 }> {
-  const period = await getClosingPeriod();
+  const period = getCurrentPayrollPeriod();
 
   const records = await prisma.dailySales.findMany({
     where: {
@@ -209,15 +213,16 @@ export async function upsertAdminDailySales(
     };
   }
 
-  const period = await getClosingPeriod();
-  if (!period.id) {
+  const dbPeriod = await getClosingPeriod();
+  if (!dbPeriod.id) {
     return { ok: false, error: "締め期間が設定されていません", status: 409 };
   }
 
-  if (!isDateInPeriod(input.workDate, period.startDate, period.endDate)) {
+  const salesPeriod = getPayrollPeriodContainingDate(input.workDate);
+  if (!isDateInPeriod(input.workDate, salesPeriod.startDate, salesPeriod.endDate)) {
     return {
       ok: false,
-      error: `日付は締め期間（${period.label}）内で指定してください`,
+      error: `日付は締め期間（${salesPeriod.label}）内で指定してください`,
       status: 400,
     };
   }

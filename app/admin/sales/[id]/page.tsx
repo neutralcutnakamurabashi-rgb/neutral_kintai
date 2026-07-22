@@ -2,10 +2,10 @@ import { notFound } from "next/navigation";
 
 import {
   requireAdminSession,
-  getClosingPeriod,
 } from "@/lib/admin/context";
 import { getSalesManagementDetail } from "@/lib/admin/sales-service";
 import { SalesDetailClient } from "@/components/admin/sales-detail-client";
+import { getCurrentPayrollPeriod } from "@/lib/monthly/period";
 
 export default async function SalesDetailPage({
   params,
@@ -16,7 +16,7 @@ export default async function SalesDetailPage({
 
   const { id } = await params;
   const [period, employee] = await Promise.all([
-    getClosingPeriod(),
+    Promise.resolve(getCurrentPayrollPeriod()),
     getSalesManagementDetail(id),
   ]);
 

@@ -54,6 +54,55 @@ export function formatPeriodRange(startDate: Date, endDate: Date): string {
   return `${formatJstDateKey(startDate)} 〜 ${formatJstDateKey(endDate)}`;
 }
 
+export type PayrollPeriod = {
+  startDate: Date;
+  endDate: Date;
+  label: string;
+};
+
+/** 指定日が属する給与締め期間（21日〜翌20日）をカレンダーから算出する */
+export function getPayrollPeriodContainingDate(dateKey: string): PayrollPeriod {
+  const [year, month, day] = dateKey.split("-").map(Number);
+
+  let startYear = year;
+  let startMonth = month;
+  if (day <= 20) {
+    startMonth -= 1;
+    if (startMonth < 1) {
+      startMonth = 12;
+      startYear -= 1;
+    }
+  }
+
+  const startDate = parseWorkDate(
+    `${startYear}-${String(startMonth).padStart(2, "0")}-21`,
+  );
+
+  let endMonth = startMonth + 1;
+  let endYear = startYear;
+  if (endMonth > 12) {
+    endMonth = 1;
+    endYear += 1;
+  }
+
+  const endDate = parseWorkDate(
+    `${endYear}-${String(endMonth).padStart(2, "0")}-20`,
+  );
+
+  return {
+    startDate,
+    endDate,
+    label: buildPeriodLabel(startDate, endDate),
+  };
+}
+
+/** 本日が属する給与締め期間（21日〜翌20日） */
+export function getCurrentPayrollPeriod(
+  todayKey = formatJstDateKey(new Date()),
+): PayrollPeriod {
+  return getPayrollPeriodContainingDate(todayKey);
+}
+
 export type CalendarMonthRange = {
   monthKey: string;
   startDate: Date;

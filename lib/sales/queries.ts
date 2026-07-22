@@ -1,4 +1,4 @@
-import { getClosingPeriod } from "@/lib/admin/context";
+import { getCurrentPayrollPeriod } from "@/lib/monthly/period";
 import { formatJstDateKey, parseWorkDate } from "@/lib/time/dates";
 import { prisma } from "@/lib/prisma";
 
@@ -24,7 +24,7 @@ export async function getEmployeeSalesSnapshots(
   const map = new Map<string, EmployeeSalesSnapshot>();
   if (employeeIds.length === 0) return map;
 
-  const period = await getClosingPeriod();
+  const period = getCurrentPayrollPeriod(todayKey);
   const todayDate = parseWorkDate(todayKey);
   const periodStart = period.startDate;
   const periodEnd = period.endDate;

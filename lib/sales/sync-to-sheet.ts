@@ -1,4 +1,4 @@
-import { getClosingPeriod } from "@/lib/admin/context";
+import { getPayrollPeriodContainingDate } from "@/lib/monthly/period";
 import { hasSheetsCredentials, getSheetsClient } from "@/lib/sheets/client";
 import { parseSpreadsheetIdInput } from "@/lib/sheets/spreadsheet-id";
 import {
@@ -43,7 +43,7 @@ export async function writeDailySalesToSheet(input: {
     return { synced: false, sheetNote: SALES_SHEET_MANUAL_ENTRY_NOTE };
   }
 
-  const period = await getClosingPeriod();
+  const period = getPayrollPeriodContainingDate(input.workDateKey);
   const tabName = buildSalesSheetTabName(period.startDate);
   const range = `'${tabName}'!${SALES_SHEET_DATA_RANGE_SUFFIX}`;
 

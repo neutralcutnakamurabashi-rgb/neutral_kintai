@@ -1,16 +1,16 @@
 import {
   requireAdminSession,
-  getClosingPeriod,
 } from "@/lib/admin/context";
 import { getSalesManagementOverview } from "@/lib/admin/sales-service";
 import { SalesClient } from "@/components/admin/sales-client";
+import { getCurrentPayrollPeriod } from "@/lib/monthly/period";
 import { buildSalesSheetTabName } from "@/lib/sales/tab-name";
 
 export default async function SalesPage() {
   const session = await requireAdminSession();
 
   const [period, overview] = await Promise.all([
-    getClosingPeriod(),
+    Promise.resolve(getCurrentPayrollPeriod()),
     getSalesManagementOverview(),
   ]);
 
