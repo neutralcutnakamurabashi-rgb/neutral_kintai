@@ -58,7 +58,7 @@ export default async function MonthlyPage() {
       description={`締め期間: ${period.start} 〜 ${period.end}`}
       periodLabel={period.label}
       actions={
-        <div className="flex flex-col items-end gap-2">
+        <div className="flex flex-col items-end gap-2 sm:flex-row sm:items-start sm:gap-3">
           <MonthlyCloseButton
             disabled={period.status === "closed" || !period.id}
             isOwner={session.role === "OWNER"}
