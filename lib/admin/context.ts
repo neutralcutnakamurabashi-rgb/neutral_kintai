@@ -62,6 +62,44 @@ export async function getClosingPeriod(): Promise<ClosingPeriod> {
   };
 }
 
+export type ClosingPeriodNavItem = {
+  id: string;
+  label: string;
+};
+
+/**
+ * PL用出力（締め期間タブ）で前後の期間へ移動するための一覧。
+ * startDate昇順なので配列の末尾が常に現在の締め期間（getClosingPeriodと同じ）。
+ */
+export async function listClosingPeriodsForNav(): Promise<
+  ClosingPeriodNavItem[]
+> {
+  const periods = await prisma.monthlyClose.findMany({
+    orderBy: { startDate: "asc" },
+    select: { id: true, periodLabel: true },
+  });
+
+  return periods.map((period) => ({ id: period.id, label: period.periodLabel }));
+}
+
+export async function getClosingPeriodById(
+  id: string,
+): Promise<ClosingPeriod | null> {
+  const period = await prisma.monthlyClose.findUnique({ where: { id } });
+  if (!period) return null;
+
+  return {
+    id: period.id,
+    label: period.periodLabel,
+    start: formatJstDateKey(period.startDate),
+    end: formatJstDateKey(period.endDate),
+    status: period.status === "CLOSED" ? "closed" : "open",
+    startDate: period.startDate,
+    endDate: period.endDate,
+    gasSpreadsheetId: period.gasSpreadsheetId,
+  };
+}
+
 /**
  * 勤怠（/admin/daily・/admin/monthly）・売上・PLなどの閲覧系クエリで使う従業員スコープ。
  * 店長も自店舗以外で勤務した従業員（人件費按分・多店舗勤務）を把握できるよう

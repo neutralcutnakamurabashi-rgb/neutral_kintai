@@ -3,6 +3,7 @@ import type { UserRole } from "@prisma/client";
 import type { Prisma } from "@prisma/client";
 
 import type { SessionUser } from "@/lib/auth/types";
+import type { ClosingPeriod } from "@/lib/admin/context";
 import {
   correctionWhereForSession,
   eachDateKeyInPeriod,
@@ -426,8 +427,9 @@ async function computeLivePlRows(
 
 export async function getPlSummaries(
   session: SessionUser,
+  periodOverride?: ClosingPeriod,
 ): Promise<PlSummaryResult> {
-  const period = await getClosingPeriod();
+  const period = periodOverride ?? (await getClosingPeriod());
   const employeeFilter = employeeWhereForSession(session);
 
   if (period.status === "closed" && period.id) {

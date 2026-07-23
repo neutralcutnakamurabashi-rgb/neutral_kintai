@@ -3,6 +3,8 @@ import Link from "next/link";
 import {
   requireAdminSession,
   getClosingPeriod,
+  getClosingPeriodById,
+  listClosingPeriodsForNav,
 } from "@/lib/admin/context";
 import {
   getAdminStores,
@@ -30,10 +32,14 @@ function tabHref(tab: PlTab, monthKey: string): string {
     : "/admin/pl?period=closing";
 }
 
+function closingPeriodHref(periodId: string): string {
+  return `/admin/pl?period=closing&periodId=${periodId}`;
+}
+
 export default async function PlPage({
   searchParams,
 }: {
-  searchParams: Promise<{ period?: string; month?: string }>;
+  searchParams: Promise<{ period?: string; month?: string; periodId?: string }>;
 }) {
   const session = await requireAdminSession();
   const params = await searchParams;
@@ -46,6 +52,8 @@ export default async function PlPage({
   let plSummaries: StorePlSummary[];
   let source: "closed" | "live";
   let calendarMonthKey: string;
+  let closingNav: { prevId: string | null; nextId: string | null } | null =
+    null;
 
   if (tab === "calendar") {
     const range = getCalendarMonthRange(params.month);
@@ -60,10 +68,24 @@ export default async function PlPage({
     source = "live";
   } else {
     calendarMonthKey = getCalendarMonthRange().monthKey;
-    const period = await getClosingPeriod();
+    const periods = await listClosingPeriodsForNav();
+    const requested = params.periodId
+      ? await getClosingPeriodById(params.periodId)
+      : null;
+    const period = requested ?? (await getClosingPeriod());
+
+    const index = periods.findIndex((item) => item.id === period.id);
+    closingNav = {
+      prevId: index > 0 ? periods[index - 1].id : null,
+      nextId:
+        index >= 0 && index < periods.length - 1
+          ? periods[index + 1].id
+          : null,
+    };
+
     periodLabel = period.label;
     periodDescription = `締め期間 ${period.label}（21日〜翌20日）の店舗別稼働時間`;
-    const result = await getPlSummaries(session);
+    const result = await getPlSummaries(session, period);
     plSummaries = result.rows;
     source = result.source;
   }
@@ -132,6 +154,48 @@ export default async function PlPage({
               >
                 翌月 →
               </Link>
+            </div>
+          )}
+
+          {tab === "closing" && closingNav && (
+            <div className="flex items-center gap-2">
+              {closingNav.prevId ? (
+                <Link
+                  href={closingPeriodHref(closingNav.prevId)}
+                  className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+                >
+                  ← 前の期間
+                </Link>
+              ) : (
+                <span
+                  className={cn(
+                    buttonVariants({ variant: "outline", size: "sm" }),
+                    "pointer-events-none opacity-40",
+                  )}
+                >
+                  ← 前の期間
+                </span>
+              )}
+              <span className="text-sm font-medium tabular-nums">
+                {periodLabel}
+              </span>
+              {closingNav.nextId ? (
+                <Link
+                  href={closingPeriodHref(closingNav.nextId)}
+                  className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+                >
+                  次の期間 →
+                </Link>
+              ) : (
+                <span
+                  className={cn(
+                    buttonVariants({ variant: "outline", size: "sm" }),
+                    "pointer-events-none opacity-40",
+                  )}
+                >
+                  次の期間 →
+                </span>
+              )}
             </div>
           )}
         </div>
