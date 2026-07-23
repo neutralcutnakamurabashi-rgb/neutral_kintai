@@ -10,6 +10,10 @@ export const GAS_SHEET_TOTALS_ROW = 34;
 /** 交通費（手入力）— GAS連携では上書きせず保持する */
 export const GAS_SHEET_COMMUTE_COLUMN = "K";
 
+export function quoteSheetName(sheetName: string): string {
+  return `'${sheetName.replace(/'/g, "''")}'`;
+}
+
 export function gasSheetDataEndRow(): number {
   return GAS_SHEET_DATA_START_ROW + GAS_SHEET_MAX_DATA_ROWS - 1;
 }
@@ -23,7 +27,12 @@ export function gasSheetPayrollDecimalTotalsRange(sheetName: string): string {
 }
 
 export function gasSheetCommutePreserveRange(sheetName: string): string {
-  return `${sheetName}!${GAS_SHEET_COMMUTE_COLUMN}${GAS_SHEET_DATA_START_ROW}:${GAS_SHEET_COMMUTE_COLUMN}${GAS_SHEET_TOTALS_ROW}`;
+  return `${quoteSheetName(sheetName)}!${GAS_SHEET_COMMUTE_COLUMN}${GAS_SHEET_DATA_START_ROW}:${GAS_SHEET_COMMUTE_COLUMN}${GAS_SHEET_TOTALS_ROW}`;
+}
+
+/** 期間サマリーシート（例: 2026年6-7月）の交通費列 — 従業員別1行形式 */
+export function gasSheetPeriodCommutePreserveRange(periodSheetName: string): string {
+  return `${quoteSheetName(periodSheetName)}!${GAS_SHEET_COMMUTE_COLUMN}1:${GAS_SHEET_COMMUTE_COLUMN}200`;
 }
 
 export function gasSheetPayrollDecimalTailClearRange(

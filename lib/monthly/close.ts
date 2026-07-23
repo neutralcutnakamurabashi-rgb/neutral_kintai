@@ -215,7 +215,9 @@ export async function closeMonthlyPeriod(
   } else {
     try {
       const spreadsheetId = resolveSpreadsheetId(period.gasSpreadsheetId);
-      const exportResult = await exportGasSheets(gasRowsByEmployee, spreadsheetId);
+      const exportResult = await exportGasSheets(gasRowsByEmployee, spreadsheetId, {
+        periodSheetName: period.label,
+      });
       const outcome = evaluateGasExport(gasRowsByEmployee, exportResult);
       gasDetail = formatGasExportDetail(exportResult);
 

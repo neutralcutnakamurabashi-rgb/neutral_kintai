@@ -7,6 +7,7 @@ import { getSheetsClient } from "@/lib/sheets/client";
 import {
   gasSheetCommutePreserveRange,
   gasSheetDataClearRange,
+  gasSheetPeriodCommutePreserveRange,
   gasSheetPayrollDecimalTailClearRange,
   gasSheetPayrollDecimalTotalsRange,
   gasSheetDataEndRow,
@@ -207,10 +208,24 @@ export async function exportGasSheets(
     rows: GasSheetRow[];
   }>,
   spreadsheetId: string,
+  options?: { periodSheetName?: string },
 ): Promise<GasExportResult> {
   const syncedEmployees: string[] = [];
   const skippedNoSheetName: string[] = [];
   const skippedNoRows: string[] = [];
+  const periodSheetName = options?.periodSheetName?.trim();
+
+  let preservedPeriodCommute: (string | number)[][] | null = null;
+  if (periodSheetName) {
+    try {
+      preservedPeriodCommute = await readSheetValues(
+        spreadsheetId,
+        gasSheetPeriodCommutePreserveRange(periodSheetName),
+      );
+    } catch {
+      // 期間サマリーシートが無い場合はスキップ
+    }
+  }
 
   for (const employee of employees) {
     if (!employee.gasSheetName) {
@@ -225,6 +240,19 @@ export async function exportGasSheets(
 
     await writeEmployeeGasSheet(employee.gasSheetName, employee.rows, spreadsheetId);
     syncedEmployees.push(employee.fullName);
+  }
+
+  if (
+    periodSheetName &&
+    preservedPeriodCommute &&
+    preservedPeriodCommute.length > 0
+  ) {
+    await writeSheetValues(
+      spreadsheetId,
+      gasSheetPeriodCommutePreserveRange(periodSheetName),
+      preservedPeriodCommute,
+      "USER_ENTERED",
+    );
   }
 
   return { syncedEmployees, skippedNoSheetName, skippedNoRows };

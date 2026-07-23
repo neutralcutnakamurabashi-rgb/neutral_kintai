@@ -112,6 +112,7 @@ export async function resyncGasForClosedPeriod(
     const exportResult = await exportGasSheets(
       gasRowsByEmployee,
       spreadsheetId,
+      { periodSheetName: period.periodLabel },
     );
 
     const outcome = evaluateGasExport(gasRowsByEmployee, exportResult);
