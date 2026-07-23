@@ -35,6 +35,19 @@ export function gasSheetPeriodCommutePreserveRange(periodSheetName: string): str
   return `${quoteSheetName(periodSheetName)}!${GAS_SHEET_COMMUTE_COLUMN}1:${GAS_SHEET_COMMUTE_COLUMN}200`;
 }
 
+export function gasSheetPeriodSummaryNameColumnRange(
+  periodSheetName: string,
+): string {
+  return `${quoteSheetName(periodSheetName)}!A1:A200`;
+}
+
+export function gasSheetPeriodSummaryHoursRange(
+  periodSheetName: string,
+  row: number,
+): string {
+  return `${quoteSheetName(periodSheetName)}!I${row}:J${row}`;
+}
+
 export function gasSheetPayrollDecimalTailClearRange(
   sheetName: string,
   firstRowToClear: number,

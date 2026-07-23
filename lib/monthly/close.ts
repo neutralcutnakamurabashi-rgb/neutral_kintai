@@ -87,6 +87,7 @@ export async function closeMonthlyPeriod(
     where: { isActive: true },
     select: {
       id: true,
+      name: true,
       fullName: true,
       gasSheetName: true,
     },

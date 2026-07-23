@@ -8,6 +8,8 @@ import {
   gasSheetCommutePreserveRange,
   gasSheetDataClearRange,
   gasSheetPeriodCommutePreserveRange,
+  gasSheetPeriodSummaryHoursRange,
+  gasSheetPeriodSummaryNameColumnRange,
   gasSheetPayrollDecimalTailClearRange,
   gasSheetPayrollDecimalTotalsRange,
   gasSheetDataEndRow,
@@ -200,9 +202,86 @@ function formatGasExportDetail(result: GasExportResult): string {
 
 export { formatGasExportDetail };
 
+type PeriodSummaryEntry = {
+  identifiers: string[];
+  regularTotal: number;
+  overtimeTotal: number;
+};
+
+function normalizeSheetLabel(value: string): string {
+  return value.replace(/\s/g, "").trim();
+}
+
+function findRowByIdentifiers(
+  nameColumn: (string | number)[][],
+  identifiers: string[],
+): number | null {
+  const normalizedIds = identifiers
+    .map((id) => normalizeSheetLabel(id))
+    .filter(Boolean);
+
+  for (let index = 0; index < nameColumn.length; index += 1) {
+    const raw = String(nameColumn[index]?.[0] ?? "").trim();
+    if (!raw) continue;
+
+    const normalized = normalizeSheetLabel(raw);
+    if (
+      normalizedIds.some(
+        (id) => normalized.includes(id) || id.includes(normalized),
+      )
+    ) {
+      return index + 1;
+    }
+  }
+
+  return null;
+}
+
+async function syncPeriodSummarySheet(
+  spreadsheetId: string,
+  periodSheetName: string,
+  entries: PeriodSummaryEntry[],
+): Promise<void> {
+  const nameColumn = await readSheetValues(
+    spreadsheetId,
+    gasSheetPeriodSummaryNameColumnRange(periodSheetName),
+  );
+  if (!nameColumn) return;
+
+  const sheets = getSheetsClient();
+  const batchData: Array<{ range: string; values: (string | number)[][] }> =
+    [];
+
+  for (const entry of entries) {
+    const row = findRowByIdentifiers(nameColumn, entry.identifiers);
+    if (!row) continue;
+
+    batchData.push({
+      range: gasSheetPeriodSummaryHoursRange(periodSheetName, row),
+      values: [
+        [
+          entry.regularTotal,
+          entry.overtimeTotal > 0 ? entry.overtimeTotal : "",
+        ],
+      ],
+    });
+  }
+
+  if (batchData.length === 0) return;
+
+  await sheets.spreadsheets.values.batchUpdate({
+    spreadsheetId,
+    requestBody: {
+      valueInputOption: "RAW",
+      data: batchData,
+    },
+  });
+}
+
 export async function exportGasSheets(
   employees: Array<{
     id: string;
+    name: string;
     fullName: string;
     gasSheetName: string | null;
     rows: GasSheetRow[];
@@ -214,6 +293,7 @@ export async function exportGasSheets(
   const skippedNoSheetName: string[] = [];
   const skippedNoRows: string[] = [];
   const periodSheetName = options?.periodSheetName?.trim();
+  const periodSummaryEntries: PeriodSummaryEntry[] = [];
 
   let preservedPeriodCommute: (string | number)[][] | null = null;
   if (periodSheetName) {
@@ -240,6 +320,31 @@ export async function exportGasSheets(
 
     await writeEmployeeGasSheet(employee.gasSheetName, employee.rows, spreadsheetId);
     syncedEmployees.push(employee.fullName);
+
+    periodSummaryEntries.push({
+      identifiers: [
+        employee.gasSheetName,
+        employee.name,
+        employee.fullName,
+        employee.fullName.split(/\s+/)[0] ?? "",
+      ],
+      regularTotal: employee.rows.reduce(
+        (sum, row) => sum + row.regularDecimal,
+        0,
+      ),
+      overtimeTotal: employee.rows.reduce(
+        (sum, row) => sum + row.overtimeDecimal,
+        0,
+      ),
+    });
+  }
+
+  if (periodSheetName && periodSummaryEntries.length > 0) {
+    await syncPeriodSummarySheet(
+      spreadsheetId,
+      periodSheetName,
+      periodSummaryEntries,
+    );
   }
 
   if (

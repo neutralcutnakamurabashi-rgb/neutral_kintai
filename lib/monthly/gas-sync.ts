@@ -97,7 +97,7 @@ export async function resyncGasForClosedPeriod(
 
   const employees = await prisma.employee.findMany({
     where: { isActive: true },
-    select: { id: true, fullName: true, gasSheetName: true },
+    select: { id: true, name: true, fullName: true, gasSheetName: true },
     orderBy: EMPLOYEE_ORDER_BY,
   });
 
