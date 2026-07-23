@@ -1,8 +1,13 @@
 import type { GasSheetRow } from "@/lib/sheets/types";
-import { gasSheetRowToValues } from "@/lib/sheets/types";
+import {
+  gasSheetPayrollDecimalValues,
+  gasSheetRowToValues,
+} from "@/lib/sheets/types";
 import { getSheetsClient } from "@/lib/sheets/client";
 import {
   gasSheetDataClearRange,
+  gasSheetPayrollDecimalClearRange,
+  gasSheetPayrollDecimalTotalsRange,
   GAS_SHEET_DATA_START_ROW,
 } from "@/lib/sheets/layout";
 
@@ -46,16 +51,44 @@ export async function writeEmployeeGasSheet(
     spreadsheetId,
     range: gasSheetDataClearRange(sheetName),
   });
+  await sheets.spreadsheets.values.clear({
+    spreadsheetId,
+    range: gasSheetPayrollDecimalClearRange(sheetName),
+  });
+  await sheets.spreadsheets.values.clear({
+    spreadsheetId,
+    range: gasSheetPayrollDecimalTotalsRange(sheetName),
+  });
 
   if (rows.length === 0) return;
 
   const values = rows.map((row) => gasSheetRowToValues(row));
+  const payrollDecimals = rows.map((row) => gasSheetPayrollDecimalValues(row));
 
   await sheets.spreadsheets.values.update({
     spreadsheetId,
     range: `${sheetName}!A${GAS_SHEET_DATA_START_ROW}`,
     valueInputOption: "USER_ENTERED",
     requestBody: { values },
+  });
+
+  await sheets.spreadsheets.values.update({
+    spreadsheetId,
+    range: `${sheetName}!I${GAS_SHEET_DATA_START_ROW}`,
+    valueInputOption: "RAW",
+    requestBody: { values: payrollDecimals },
+  });
+
+  const regularTotal = rows.reduce((sum, row) => sum + row.regularDecimal, 0);
+  const overtimeTotal = rows.reduce((sum, row) => sum + row.overtimeDecimal, 0);
+
+  await sheets.spreadsheets.values.update({
+    spreadsheetId,
+    range: gasSheetPayrollDecimalTotalsRange(sheetName),
+    valueInputOption: "RAW",
+    requestBody: {
+      values: [[regularTotal, overtimeTotal]],
+    },
   });
 }
 

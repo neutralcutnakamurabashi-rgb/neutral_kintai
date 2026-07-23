@@ -22,18 +22,22 @@ export async function buildEmployeeGasRows(
     if (!computed?.startedAt || !computed.endedAt) continue;
     if (computed.totalWorkMinutes == null) continue;
 
+    const regularMinutes = computed.regularMinutes ?? 0;
+    const overtimeMinutes = computed.overtimeMinutes ?? 0;
+
     rows.push({
       dateLabel: formatJstDateLabel(dateKey),
       clockIn: formatJstTime(computed.startedAt),
       breakTime: minutesToHourDisplay(computed.breakMinutesForDisplay),
       clockOut: formatJstTime(computed.endedAt),
       workHours: minutesToHourDisplay(computed.totalWorkMinutes),
-      regularHours: minutesToHourDisplay(computed.regularMinutes ?? 0),
+      regularHours: minutesToHourDisplay(regularMinutes),
       overtimeHours:
-        computed.overtimeMinutes && computed.overtimeMinutes > 0
-          ? minutesToHourDisplay(computed.overtimeMinutes)
-          : "",
+        overtimeMinutes > 0 ? minutesToHourDisplay(overtimeMinutes) : "",
       actualDecimal: minutesToDecimalHours(computed.totalWorkMinutes),
+      regularDecimal: minutesToDecimalHours(regularMinutes),
+      overtimeDecimal:
+        overtimeMinutes > 0 ? minutesToDecimalHours(overtimeMinutes) : 0,
     });
   }
 

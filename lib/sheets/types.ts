@@ -7,6 +7,10 @@ export type GasSheetRow = {
   regularHours: string;
   overtimeHours: string;
   actualDecimal: number;
+  /** I列: 時間内（30分単位・切り捨て） */
+  regularDecimal: number;
+  /** J列: 時間外（30分単位・切り捨て） */
+  overtimeDecimal: number;
 };
 
 export const GAS_SHEET_HEADERS = [
@@ -30,5 +34,15 @@ export function gasSheetRowToValues(row: GasSheetRow): string[] {
     row.regularHours,
     row.overtimeHours,
     String(row.actualDecimal),
+  ];
+}
+
+/** I/J列: 30分単位の時間内・時間外（数値） */
+export function gasSheetPayrollDecimalValues(
+  row: GasSheetRow,
+): (number | string)[] {
+  return [
+    row.regularDecimal,
+    row.overtimeDecimal > 0 ? row.overtimeDecimal : "",
   ];
 }
