@@ -96,6 +96,21 @@ export function getPayrollPeriodContainingDate(dateKey: string): PayrollPeriod {
   };
 }
 
+/** 給与締め期間を前後にずらす（delta=-1で前の期間、+1で次の期間） */
+export function shiftPayrollPeriod(
+  period: PayrollPeriod,
+  delta: number,
+): PayrollPeriod {
+  const startKey = formatJstDateKey(period.startDate);
+  const [year, month] = startKey.split("-").map(Number);
+  const shifted = new Date(Date.UTC(year, month - 1 + delta, 21));
+  const shiftedKey = `${shifted.getUTCFullYear()}-${String(
+    shifted.getUTCMonth() + 1,
+  ).padStart(2, "0")}-21`;
+
+  return getPayrollPeriodContainingDate(shiftedKey);
+}
+
 /** 本日が属する給与締め期間（21日〜翌20日） */
 export function getCurrentPayrollPeriod(
   todayKey = formatJstDateKey(new Date()),

@@ -10,9 +10,10 @@ import {
   StatCard,
 } from "@/components/layout/admin-shell";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import type { AdminSalesManagementDetail } from "@/lib/admin/types";
 import { formatSalesYen } from "@/lib/sales/format";
+import { cn } from "@/lib/utils";
 
 function sourceLabel(source: AdminSalesManagementDetail["rows"][number]["source"]): string {
   switch (source) {
@@ -29,10 +30,16 @@ export function SalesDetailClient({
   employee,
   periodLabel,
   isOwner,
+  isCurrentPeriod,
+  prevHref,
+  nextHref,
 }: {
   employee: AdminSalesManagementDetail;
   periodLabel: string;
   isOwner: boolean;
+  isCurrentPeriod: boolean;
+  prevHref: string;
+  nextHref: string | null;
 }) {
   return (
     <AdminShell
@@ -48,6 +55,35 @@ export function SalesDetailClient({
       }
     >
       <div className="space-y-6">
+        <div className="flex items-center gap-2">
+          <Link
+            href={prevHref}
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+          >
+            ← 前の期間
+          </Link>
+          <span className="text-sm font-medium tabular-nums">
+            {periodLabel}
+          </span>
+          {nextHref ? (
+            <Link
+              href={nextHref}
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+            >
+              次の期間 →
+            </Link>
+          ) : (
+            <span
+              className={cn(
+                buttonVariants({ variant: "outline", size: "sm" }),
+                "pointer-events-none opacity-40",
+              )}
+            >
+              次の期間 →
+            </span>
+          )}
+        </div>
+
         <div className="grid gap-3 sm:grid-cols-3">
           <StatCard
             label="直近の売上"
@@ -94,7 +130,7 @@ export function SalesDetailClient({
           </SectionBlock>
         )}
 
-        {isOwner ? (
+        {isOwner && isCurrentPeriod ? (
           <EmployeeSalesEditor
             employeeId={employee.id}
             periodLabel={periodLabel}
@@ -104,6 +140,11 @@ export function SalesDetailClient({
           />
         ) : (
           <SectionBlock title={`締め期間の売上（${periodLabel}）`}>
+            {isOwner && !isCurrentPeriod && (
+              <p className="mb-2 text-xs text-muted-foreground">
+                過去の期間は閲覧のみです。編集は現在の締め期間でのみ行えます。
+              </p>
+            )}
             <DataTable
               headers={["日付", "売上", "客数", "入力元"]}
               rows={

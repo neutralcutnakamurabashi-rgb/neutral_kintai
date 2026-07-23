@@ -8,6 +8,7 @@ import type {
   AdminSalesManagementRow,
 } from "@/lib/admin/types";
 import { EMPLOYEE_ORDER_BY } from "@/lib/employee/sort-order";
+import type { PayrollPeriod } from "@/lib/monthly/period";
 import {
   getCurrentPayrollPeriod,
   getPayrollPeriodContainingDate,
@@ -57,13 +58,21 @@ function isDateInPeriod(
   return workDate >= start && workDate <= end;
 }
 
-export async function getSalesManagementOverview(): Promise<{
+/** 過去の期間を閲覧中は期間末日を、当期間は本日を基準に「直近の売上」を計算する */
+function referenceDateKeyForPeriod(period: PayrollPeriod): string {
+  const todayKey = formatJstDateKey(new Date());
+  const periodEndKey = formatJstDateKey(period.endDate);
+  return periodEndKey < todayKey ? periodEndKey : todayKey;
+}
+
+export async function getSalesManagementOverview(
+  period: PayrollPeriod = getCurrentPayrollPeriod(),
+): Promise<{
   periodStart: string;
   periodEnd: string;
   rows: AdminSalesManagementRow[];
 }> {
-  const period = getCurrentPayrollPeriod();
-  const todayKey = formatJstDateKey(new Date());
+  const todayKey = referenceDateKeyForPeriod(period);
 
   const employees = await prisma.employee.findMany({
     where: { isActive: true },
@@ -100,6 +109,7 @@ export async function getSalesManagementOverview(): Promise<{
 
 export async function getSalesManagementDetail(
   employeeId: string,
+  period: PayrollPeriod = getCurrentPayrollPeriod(),
 ): Promise<AdminSalesManagementDetail | null> {
   const employee = await prisma.employee.findUnique({
     where: { id: employeeId },
@@ -116,10 +126,10 @@ export async function getSalesManagementDetail(
     return null;
   }
 
-  const todayKey = formatJstDateKey(new Date());
+  const referenceDateKey = referenceDateKeyForPeriod(period);
   const [snapshots, periodSales] = await Promise.all([
-    getEmployeeSalesSnapshots([employeeId], todayKey),
-    getEmployeePeriodSales(employeeId),
+    getEmployeeSalesSnapshots([employeeId], referenceDateKey),
+    getEmployeePeriodSales(employeeId, period),
   ]);
   const sales = snapshots.get(employeeId);
 
@@ -143,13 +153,12 @@ export async function getSalesManagementDetail(
 
 export async function getEmployeePeriodSales(
   employeeId: string,
+  period: PayrollPeriod = getCurrentPayrollPeriod(),
 ): Promise<{
   periodStart: string;
   periodEnd: string;
   rows: AdminDailySalesRow[];
 }> {
-  const period = getCurrentPayrollPeriod();
-
   const records = await prisma.dailySales.findMany({
     where: {
       employeeId,

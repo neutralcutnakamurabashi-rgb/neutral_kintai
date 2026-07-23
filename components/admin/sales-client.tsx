@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { AdminShell, SectionBlock } from "@/components/layout/admin-shell";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { SalesSyncButton } from "@/components/admin/sales-sync-button";
 import type { AdminSalesManagementRow } from "@/lib/admin/types";
 import { formatSalesYen } from "@/lib/sales/format";
@@ -13,21 +15,29 @@ export function SalesClient({
   periodLabel,
   periodStart,
   periodEnd,
+  periodParam,
   tabName,
   rows,
   isOwner,
+  isCurrentPeriod,
+  prevHref,
+  nextHref,
 }: {
   periodLabel: string;
   periodStart: string;
   periodEnd: string;
+  periodParam: string;
   tabName: string;
   rows: AdminSalesManagementRow[];
   isOwner: boolean;
+  isCurrentPeriod: boolean;
+  prevHref: string;
+  nextHref: string | null;
 }) {
   const router = useRouter();
 
   function openEmployeeSales(employeeId: string) {
-    router.push(`/admin/sales/${employeeId}`);
+    router.push(`/admin/sales/${employeeId}?period=${periodParam}`);
   }
 
   return (
@@ -36,14 +46,45 @@ export function SalesClient({
       description={`締め期間 ${periodStart} 〜 ${periodEnd} の売上を確認・編集します`}
       periodLabel={periodLabel}
       actions={
-        <SalesSyncButton
-          isOwner={isOwner}
-          periodLabel={periodLabel}
-          tabName={tabName}
-        />
+        isCurrentPeriod ? (
+          <SalesSyncButton
+            isOwner={isOwner}
+            periodLabel={periodLabel}
+            tabName={tabName}
+          />
+        ) : undefined
       }
     >
       <div className="space-y-6">
+        <div className="flex items-center gap-2">
+          <Link
+            href={prevHref}
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+          >
+            ← 前の期間
+          </Link>
+          <span className="text-sm font-medium tabular-nums">
+            {periodLabel}
+          </span>
+          {nextHref ? (
+            <Link
+              href={nextHref}
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+            >
+              次の期間 →
+            </Link>
+          ) : (
+            <span
+              className={cn(
+                buttonVariants({ variant: "outline", size: "sm" }),
+                "pointer-events-none opacity-40",
+              )}
+            >
+              次の期間 →
+            </span>
+          )}
+        </div>
+
         <SectionBlock title="従業員を選択">
           <p className="text-xs text-muted-foreground">
             表示は Neon のデータです。個人売上シートを直した場合は、ダッシュボードまたはこの画面の「売上を同期」で取り込んでください。行をクリックすると売上詳細を開きます。
