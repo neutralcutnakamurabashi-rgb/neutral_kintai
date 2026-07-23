@@ -5,9 +5,11 @@ import {
 } from "@/lib/sheets/types";
 import { getSheetsClient } from "@/lib/sheets/client";
 import {
+  gasSheetCommutePreserveRange,
   gasSheetDataClearRange,
-  gasSheetPayrollDecimalClearRange,
+  gasSheetPayrollDecimalTailClearRange,
   gasSheetPayrollDecimalTotalsRange,
+  gasSheetDataEndRow,
   GAS_SHEET_DATA_START_ROW,
 } from "@/lib/sheets/layout";
 
@@ -38,6 +40,51 @@ async function ensureSheetTab(
   });
 }
 
+async function readSheetValues(
+  spreadsheetId: string,
+  range: string,
+): Promise<(string | number)[][] | null> {
+  const sheets = getSheetsClient();
+  const response = await sheets.spreadsheets.values.get({ spreadsheetId, range });
+  return response.data.values ?? null;
+}
+
+async function writeSheetValues(
+  spreadsheetId: string,
+  range: string,
+  values: (string | number)[][],
+  valueInputOption: "RAW" | "USER_ENTERED",
+): Promise<void> {
+  const sheets = getSheetsClient();
+  await sheets.spreadsheets.values.update({
+    spreadsheetId,
+    range,
+    valueInputOption,
+    requestBody: { values },
+  });
+}
+
+export async function deleteGasSheetTab(
+  spreadsheetId: string,
+  tabName: string,
+): Promise<boolean> {
+  const sheets = getSheetsClient();
+  const spreadsheet = await sheets.spreadsheets.get({ spreadsheetId });
+  const sheet = spreadsheet.data.sheets?.find(
+    (item) => item.properties?.title === tabName,
+  );
+  const sheetId = sheet?.properties?.sheetId;
+  if (sheetId == null) return false;
+
+  await sheets.spreadsheets.batchUpdate({
+    spreadsheetId,
+    requestBody: {
+      requests: [{ deleteSheet: { sheetId } }],
+    },
+  });
+  return true;
+}
+
 export async function writeEmployeeGasSheet(
   sheetName: string,
   rows: GasSheetRow[],
@@ -46,50 +93,70 @@ export async function writeEmployeeGasSheet(
   await ensureSheetTab(sheetName, spreadsheetId);
 
   const sheets = getSheetsClient();
+  const commuteRange = gasSheetCommutePreserveRange(sheetName);
+  const preservedCommute = await readSheetValues(spreadsheetId, commuteRange);
 
   await sheets.spreadsheets.values.clear({
     spreadsheetId,
     range: gasSheetDataClearRange(sheetName),
   });
-  await sheets.spreadsheets.values.clear({
-    spreadsheetId,
-    range: gasSheetPayrollDecimalClearRange(sheetName),
-  });
-  await sheets.spreadsheets.values.clear({
-    spreadsheetId,
-    range: gasSheetPayrollDecimalTotalsRange(sheetName),
-  });
 
-  if (rows.length === 0) return;
+  if (rows.length === 0) {
+    if (preservedCommute && preservedCommute.length > 0) {
+      await writeSheetValues(
+        spreadsheetId,
+        commuteRange,
+        preservedCommute,
+        "USER_ENTERED",
+      );
+    }
+    return;
+  }
 
   const values = rows.map((row) => gasSheetRowToValues(row));
   const payrollDecimals = rows.map((row) => gasSheetPayrollDecimalValues(row));
 
-  await sheets.spreadsheets.values.update({
+  await writeSheetValues(
     spreadsheetId,
-    range: `${sheetName}!A${GAS_SHEET_DATA_START_ROW}`,
-    valueInputOption: "USER_ENTERED",
-    requestBody: { values },
-  });
+    `${sheetName}!A${GAS_SHEET_DATA_START_ROW}`,
+    values,
+    "USER_ENTERED",
+  );
 
-  await sheets.spreadsheets.values.update({
+  await writeSheetValues(
     spreadsheetId,
-    range: `${sheetName}!I${GAS_SHEET_DATA_START_ROW}`,
-    valueInputOption: "RAW",
-    requestBody: { values: payrollDecimals },
-  });
+    `${sheetName}!I${GAS_SHEET_DATA_START_ROW}`,
+    payrollDecimals,
+    "RAW",
+  );
+
+  const lastDataRow = GAS_SHEET_DATA_START_ROW + rows.length - 1;
+  const tailStartRow = lastDataRow + 1;
+  if (tailStartRow <= gasSheetDataEndRow()) {
+    await sheets.spreadsheets.values.clear({
+      spreadsheetId,
+      range: gasSheetPayrollDecimalTailClearRange(sheetName, tailStartRow),
+    });
+  }
 
   const regularTotal = rows.reduce((sum, row) => sum + row.regularDecimal, 0);
   const overtimeTotal = rows.reduce((sum, row) => sum + row.overtimeDecimal, 0);
 
-  await sheets.spreadsheets.values.update({
+  await writeSheetValues(
     spreadsheetId,
-    range: gasSheetPayrollDecimalTotalsRange(sheetName),
-    valueInputOption: "RAW",
-    requestBody: {
-      values: [[regularTotal, overtimeTotal]],
-    },
-  });
+    gasSheetPayrollDecimalTotalsRange(sheetName),
+    [[regularTotal, overtimeTotal]],
+    "RAW",
+  );
+
+  if (preservedCommute && preservedCommute.length > 0) {
+    await writeSheetValues(
+      spreadsheetId,
+      commuteRange,
+      preservedCommute,
+      "USER_ENTERED",
+    );
+  }
 }
 
 export type GasExportResult = {

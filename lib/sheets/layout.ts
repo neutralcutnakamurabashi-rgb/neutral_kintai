@@ -7,17 +7,28 @@ export const GAS_SHEET_DATA_START_ROW = 3;
 export const GAS_SHEET_MAX_DATA_ROWS = 31;
 /** 合計行（I/J列の時間内・時間外合計） */
 export const GAS_SHEET_TOTALS_ROW = 34;
+/** 交通費（手入力）— GAS連携では上書きせず保持する */
+export const GAS_SHEET_COMMUTE_COLUMN = "K";
 
-export function gasSheetDataClearRange(sheetName: string): string {
-  const endRow = GAS_SHEET_DATA_START_ROW + GAS_SHEET_MAX_DATA_ROWS - 1;
-  return `${sheetName}!A${GAS_SHEET_DATA_START_ROW}:H${endRow}`;
+export function gasSheetDataEndRow(): number {
+  return GAS_SHEET_DATA_START_ROW + GAS_SHEET_MAX_DATA_ROWS - 1;
 }
 
-export function gasSheetPayrollDecimalClearRange(sheetName: string): string {
-  const endRow = GAS_SHEET_DATA_START_ROW + GAS_SHEET_MAX_DATA_ROWS - 1;
-  return `${sheetName}!I${GAS_SHEET_DATA_START_ROW}:J${endRow}`;
+export function gasSheetDataClearRange(sheetName: string): string {
+  return `${sheetName}!A${GAS_SHEET_DATA_START_ROW}:H${gasSheetDataEndRow()}`;
 }
 
 export function gasSheetPayrollDecimalTotalsRange(sheetName: string): string {
   return `${sheetName}!I${GAS_SHEET_TOTALS_ROW}:J${GAS_SHEET_TOTALS_ROW}`;
+}
+
+export function gasSheetCommutePreserveRange(sheetName: string): string {
+  return `${sheetName}!${GAS_SHEET_COMMUTE_COLUMN}${GAS_SHEET_DATA_START_ROW}:${GAS_SHEET_COMMUTE_COLUMN}${GAS_SHEET_TOTALS_ROW}`;
+}
+
+export function gasSheetPayrollDecimalTailClearRange(
+  sheetName: string,
+  firstRowToClear: number,
+): string {
+  return `${sheetName}!I${firstRowToClear}:J${gasSheetDataEndRow()}`;
 }
