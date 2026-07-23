@@ -1,8 +1,5 @@
-import {
-  AUTO_BREAK_MINUTES,
-  REGULAR_MINUTES_PER_DAY,
-} from "@/lib/time/constants";
-import { minutesToDecimalHours } from "@/lib/time/compute-session";
+import { AUTO_BREAK_MINUTES } from "@/lib/time/constants";
+import { minutesToDecimalHours, splitWorkMinutes } from "@/lib/time/compute-session";
 import { diffMinutes, getJstDayBounds } from "@/lib/time/dates";
 import type { ComputedWorkSession } from "@/lib/time/types";
 
@@ -38,14 +35,13 @@ function recalcTotals(
 
   const gross = diffMinutes(startedAt, endedAt);
   const deduct = useAutoBreak ? AUTO_BREAK_MINUTES : breakMinutes;
-  const totalWorkMinutes = Math.max(0, gross - deduct);
-  const regularMinutes = Math.min(totalWorkMinutes, REGULAR_MINUTES_PER_DAY);
-  const overtimeMinutes = Math.max(0, totalWorkMinutes - REGULAR_MINUTES_PER_DAY);
+  const rawTotal = Math.max(0, gross - deduct);
+  const { total, regular, overtime } = splitWorkMinutes(rawTotal);
 
   return {
-    totalWorkMinutes,
-    regularMinutes,
-    overtimeMinutes,
+    totalWorkMinutes: total,
+    regularMinutes: regular,
+    overtimeMinutes: overtime,
     breakMinutesForDisplay: deduct,
   };
 }

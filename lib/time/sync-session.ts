@@ -1,8 +1,7 @@
 import type { Prisma } from "@prisma/client";
 
 import { applyApprovedCorrections } from "@/lib/time/apply-corrections";
-import { buildSegmentSummary, computeWorkSession } from "@/lib/time/compute-session";
-import { REGULAR_MINUTES_PER_DAY } from "@/lib/time/constants";
+import { buildSegmentSummary, computeWorkSession, splitWorkMinutes } from "@/lib/time/compute-session";
 import { diffMinutes, formatJstDateKey, getJstDayBounds, parseWorkDate } from "@/lib/time/dates";
 import { parseMoveToStoreId } from "@/lib/time/parse-entry";
 import type { ComputedWorkSession } from "@/lib/time/types";
@@ -311,9 +310,11 @@ export async function buildEffectiveWorkSessionsBulk(
     let overtimeMinutes: number | null = null;
     if (session.startedAt && session.endedAt) {
       const gross = diffMinutes(session.startedAt, session.endedAt);
-      totalWorkMinutes = Math.max(0, gross - breakMinutesForDisplay);
-      regularMinutes = Math.min(totalWorkMinutes, REGULAR_MINUTES_PER_DAY);
-      overtimeMinutes = Math.max(0, totalWorkMinutes - REGULAR_MINUTES_PER_DAY);
+      const rawTotal = Math.max(0, gross - breakMinutesForDisplay);
+      const split = splitWorkMinutes(rawTotal);
+      totalWorkMinutes = split.total;
+      regularMinutes = split.regular;
+      overtimeMinutes = split.overtime;
     }
 
     const workDateKey = formatJstDateKey(session.workDate);

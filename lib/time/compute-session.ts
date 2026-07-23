@@ -207,11 +207,9 @@ function calcWorkMinutes(
   }
 
   const gross = diffMinutes(startedAt, endedAt);
-  const total = Math.max(0, gross - AUTO_BREAK_MINUTES);
-  const regular = Math.min(total, REGULAR_MINUTES_PER_DAY);
-  const overtime = Math.max(0, total - REGULAR_MINUTES_PER_DAY);
+  const rawTotal = Math.max(0, gross - AUTO_BREAK_MINUTES);
 
-  return { total, regular, overtime };
+  return splitWorkMinutes(rawTotal);
 }
 
 export function buildSegmentSummary(
@@ -313,6 +311,21 @@ export function roundMinutesForPayroll(totalMinutes: number): number {
   return (
     Math.floor(totalMinutes / PAYROLL_ROUND_MINUTES) * PAYROLL_ROUND_MINUTES
   );
+}
+
+/**
+ * 実働時間の丸め（30分単位切り捨て）を先に適用してから時間内・時間外に按分する。
+ * 日次・月次・PL出力・GAS給与連携すべてで同じ丸め後の値を使うための共通ロジック。
+ */
+export function splitWorkMinutes(rawTotalMinutes: number): {
+  total: number;
+  regular: number;
+  overtime: number;
+} {
+  const total = roundMinutesForPayroll(rawTotalMinutes);
+  const regular = Math.min(total, REGULAR_MINUTES_PER_DAY);
+  const overtime = Math.max(0, total - REGULAR_MINUTES_PER_DAY);
+  return { total, regular, overtime };
 }
 
 export function minutesToDecimalHours(totalMinutes: number): number {
