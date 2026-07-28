@@ -7,6 +7,7 @@ import {
   Banknote,
   ClipboardEdit,
   Coffee,
+  LineChart,
   LogIn,
   LogOut,
   MapPin,
@@ -14,6 +15,7 @@ import {
 } from "lucide-react";
 
 import { EmployeeAvatar } from "@/components/kiosk/employee-avatar";
+import { KioskSalesSummaryView } from "@/components/kiosk/kiosk-sales-summary";
 import {
   type CorrectionField,
   type CorrectionReasonId,
@@ -37,7 +39,8 @@ import { TimeAdjuster, ValueDiff } from "@/components/kiosk/correction-inputs";
 import { ReasonSelect } from "@/components/kiosk/reason-select";
 import { TodayPunchLog } from "@/components/kiosk/today-punch-log";
 import type { CorrectionContext } from "@/lib/corrections/types";
-import { formatSalesYen } from "@/lib/sales/format";
+import type { KioskSalesSummary } from "@/lib/sales/kiosk-summary";
+import { formatJstDateKey } from "@/lib/time/dates";
 import { cn } from "@/lib/utils";
 
 type Screen =
@@ -47,7 +50,8 @@ type Screen =
   | "move-store"
   | "correction"
   | "missed-clockout"
-  | "sales";
+  | "sales"
+  | "sales-view";
 
 const PIN_LENGTH = 4;
 
@@ -104,6 +108,13 @@ export default function KioskPage() {
   const [salesCustomers, setSalesCustomers] = useState("");
   const [salesSubmitting, setSalesSubmitting] = useState(false);
   const [salesSheetNote, setSalesSheetNote] = useState<string | null>(null);
+  const [salesSummary, setSalesSummary] = useState<KioskSalesSummary | null>(
+    null,
+  );
+  const [salesSummaryLoading, setSalesSummaryLoading] = useState(false);
+  const [salesSummaryError, setSalesSummaryError] = useState<string | null>(
+    null,
+  );
   const [now, setNow] = useState(() => formatPunchTime(new Date()));
   const [todayLabel, setTodayLabel] = useState(() => formatKioskDate(new Date()));
 
@@ -211,6 +222,9 @@ export default function KioskPage() {
     setSalesAmount("");
     setSalesCustomers("");
     setSalesSheetNote(null);
+    setSalesSummary(null);
+    setSalesSummaryLoading(false);
+    setSalesSummaryError(null);
   }
 
   function applyOpenSessionData(data: {
@@ -281,6 +295,40 @@ export default function KioskPage() {
     setSalesAmount(existing ? String(existing.amount) : "");
     setSalesCustomers(existing ? String(existing.customerCount) : "");
     setScreen("sales");
+  }
+
+  async function openSalesView() {
+    if (!selectedEmployee || !pin) return;
+
+    setScreen("sales-view");
+    setSalesSummary(null);
+    setSalesSummaryError(null);
+    setSalesSummaryLoading(true);
+
+    try {
+      const res = await fetch("/api/kiosk/sales/summary", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          employeeId: selectedEmployee.id,
+          pin,
+        }),
+      });
+      const data = (await res.json()) as KioskSalesSummary | { error?: string };
+
+      if (!res.ok || !("periodLabel" in data)) {
+        setSalesSummaryError(
+          "error" in data ? (data.error ?? "取得に失敗しました") : "取得に失敗しました",
+        );
+        return;
+      }
+
+      setSalesSummary(data);
+    } catch {
+      setSalesSummaryError("通信エラーが発生しました");
+    } finally {
+      setSalesSummaryLoading(false);
+    }
   }
 
   async function submitSales(event: React.FormEvent) {
@@ -820,12 +868,18 @@ export default function KioskPage() {
             </div>
 
             <div className="mt-6 w-full border-t border-border pt-6 space-y-3">
-              {todayLog?.todaySales && (
-                <p className="text-center text-xs text-muted-foreground">
-                  今日の売上: {formatSalesYen(todayLog.todaySales.amount)}（
-                  {todayLog.todaySales.customerCount}客）
-                </p>
-              )}
+              <button
+                type="button"
+                disabled={salesSummaryLoading || punching}
+                onClick={() => void openSalesView()}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 py-4 text-sm font-medium text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <LineChart className="size-5 text-primary" />
+                売上を確認
+              </button>
+              <p className="text-center text-[11px] text-muted-foreground">
+                今月（21日〜）の累計と日別一覧を表示します
+              </p>
               <button
                 type="button"
                 disabled={!canEnterSales || salesSubmitting || punching}
@@ -930,6 +984,34 @@ export default function KioskPage() {
               className="mt-3 text-sm text-muted-foreground hover:text-foreground"
             >
               完了（名前選択に戻る）
+            </button>
+          </div>
+        )}
+
+        {screen === "sales-view" && selectedEmployee && (
+          <div className="mx-auto w-full max-w-lg flex-1">
+            <button
+              type="button"
+              onClick={() => setScreen("actions")}
+              className="mb-6 flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+            >
+              ← 打刻画面に戻る
+            </button>
+
+            <KioskSalesSummaryView
+              employeeName={selectedEmployee.fullName}
+              summary={salesSummary}
+              todayKey={formatJstDateKey(new Date())}
+              loading={salesSummaryLoading}
+              error={salesSummaryError}
+            />
+
+            <button
+              type="button"
+              onClick={() => setScreen("actions")}
+              className="mt-8 w-full rounded-xl border border-border bg-card py-3 text-sm font-medium text-foreground hover:bg-muted"
+            >
+              閉じる
             </button>
           </div>
         )}
