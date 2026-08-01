@@ -23,4 +23,6 @@ export type CorrectionContext = {
   breakMinutes: number;
   /** 前日など、未退勤の過去勤務日を修正している */
   isOpenPastSession?: boolean;
+  /** 退勤済みの前日勤務を、翌日に修正している */
+  isRecentPastSession?: boolean;
 };

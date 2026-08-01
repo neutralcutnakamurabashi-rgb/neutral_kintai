@@ -15,11 +15,18 @@ import {
 import type { CorrectionContext, CorrectionListItem } from "@/lib/corrections/types";
 import { minutesToDisplay } from "@/lib/corrections";
 import { findKioskOpenSessions } from "@/lib/kiosk/open-session";
+import type { ComputedWorkSession } from "@/lib/time/types";
 import {
   applyApprovedCorrections,
   previewCorrectionImpact,
 } from "@/lib/time/apply-corrections";
-import { formatJstDateKey, parseWorkDate } from "@/lib/time/dates";
+import {
+  formatJstDateKey,
+  formatJstDateLabel,
+  isWithinKioskCorrectionWindow,
+  parseWorkDate,
+  shiftWorkDateKey,
+} from "@/lib/time/dates";
 import {
   getContextMinutesForField,
   getCorrectionContextFromSession,
@@ -124,6 +131,36 @@ async function verifyKioskEmployee(employeeId: string, pin: string) {
   return employee;
 }
 
+async function resolveSessionStoreId(
+  employeeId: string,
+  computed: ComputedWorkSession,
+  fallbackStoreId: string,
+): Promise<string> {
+  if (computed.activeStoreId) {
+    return computed.activeStoreId;
+  }
+
+  const segmentStoreId = computed.segments.find(
+    (segment) => segment.type === "WORK" && segment.storeId,
+  )?.storeId;
+  if (segmentStoreId) {
+    return segmentStoreId;
+  }
+
+  const employee = await prisma.employee.findUnique({
+    where: { id: employeeId },
+    select: { homeStoreId: true },
+  });
+
+  return employee?.homeStoreId ?? fallbackStoreId;
+}
+
+export type KioskCorrectionDateOption = {
+  workDateKey: string;
+  workDateLabel: string;
+  isOpenPastSession: boolean;
+};
+
 async function resolveKioskCorrectionTarget(input: {
   employeeId: string;
   storeId: string;
@@ -133,32 +170,106 @@ async function resolveKioskCorrectionTarget(input: {
       workDateKey: string;
       correctionStoreId: string;
       isOpenPastSession: boolean;
+      isRecentPastSession: boolean;
     }
   | { error: string; status: number }
 > {
-  if (input.workDateKey) {
-    const openSessions = await findKioskOpenSessions(input.employeeId);
-    const openSession = openSessions.find(
-      (session) => session.workDateKey === input.workDateKey,
-    );
-    if (!openSession) {
-      return { error: "未退勤の勤務日が見つかりません", status: 400 };
-    }
+  const todayKey = formatJstDateKey(new Date());
+  const workDateKey = input.workDateKey ?? todayKey;
+
+  if (!isWithinKioskCorrectionWindow(workDateKey, todayKey)) {
+    return {
+      error: "修正申請できるのは本日または前日の勤務のみです",
+      status: 400,
+    };
+  }
+
+  const openSessions = await findKioskOpenSessions(input.employeeId);
+  const openSession = openSessions.find(
+    (session) => session.workDateKey === workDateKey,
+  );
+
+  if (openSession) {
     if (openSession.pendingClockOutCorrection) {
       return { error: "この日の退勤修正はすでに申請中です", status: 409 };
     }
     return {
-      workDateKey: openSession.workDateKey,
+      workDateKey,
       correctionStoreId: openSession.storeId,
       isOpenPastSession: true,
+      isRecentPastSession: false,
+    };
+  }
+
+  const computed = await buildEffectiveWorkSession(input.employeeId, workDateKey);
+  if (!computed?.startedAt) {
+    return {
+      error:
+        workDateKey === todayKey
+          ? "本日の出勤打刻がありません"
+          : "対象日の出勤打刻がありません",
+      status: 400,
     };
   }
 
   return {
-    workDateKey: formatJstDateKey(new Date()),
-    correctionStoreId: input.storeId,
+    workDateKey,
+    correctionStoreId: await resolveSessionStoreId(
+      input.employeeId,
+      computed,
+      input.storeId,
+    ),
     isOpenPastSession: false,
+    isRecentPastSession: workDateKey !== todayKey,
   };
+}
+
+export async function getKioskCorrectionEligibleDates(input: {
+  employeeId: string;
+  pin: string;
+}): Promise<
+  | { ok: true; dates: KioskCorrectionDateOption[] }
+  | { ok: false; error: string; status: number }
+> {
+  const employee = await verifyKioskEmployee(input.employeeId, input.pin);
+  if (!employee) {
+    return { ok: false, error: "PINが正しくありません", status: 401 };
+  }
+
+  const todayKey = formatJstDateKey(new Date());
+  const candidateKeys = [todayKey, shiftWorkDateKey(todayKey, -1)];
+  const openSessions = await findKioskOpenSessions(input.employeeId);
+  const dates: KioskCorrectionDateOption[] = [];
+
+  for (const workDateKey of candidateKeys) {
+    const openSession = openSessions.find(
+      (session) => session.workDateKey === workDateKey,
+    );
+    if (openSession) {
+      if (openSession.pendingClockOutCorrection) {
+        continue;
+      }
+      dates.push({
+        workDateKey,
+        workDateLabel: openSession.workDateLabel,
+        isOpenPastSession: true,
+      });
+      continue;
+    }
+
+    const computed = await buildEffectiveWorkSession(input.employeeId, workDateKey);
+    if (!computed?.startedAt) {
+      continue;
+    }
+
+    dates.push({
+      workDateKey,
+      workDateLabel: formatJstDateLabel(workDateKey),
+      isOpenPastSession: false,
+    });
+  }
+
+  return { ok: true, dates };
 }
 
 export async function getKioskCorrectionContext(input: {
@@ -190,13 +301,11 @@ export async function getKioskCorrectionContext(input: {
     return {
       error: target.isOpenPastSession
         ? "対象日の出勤打刻がありません"
-        : "本日の出勤打刻がありません",
+        : target.isRecentPastSession
+          ? "前日の出勤打刻がありません"
+          : "本日の出勤打刻がありません",
       status: 400,
     };
-  }
-
-  if (target.isOpenPastSession && computed.endedAt) {
-    return { error: "この日はすでに退勤済みです", status: 400 };
   }
 
   return {
@@ -206,6 +315,7 @@ export async function getKioskCorrectionContext(input: {
       target.correctionStoreId,
     ),
     isOpenPastSession: target.isOpenPastSession,
+    isRecentPastSession: target.isRecentPastSession,
   };
 }
 
@@ -240,7 +350,9 @@ export async function submitKioskCorrection(input: {
     return {
       error: target.isOpenPastSession
         ? "対象日の出勤打刻がありません"
-        : "本日の出勤打刻がありません",
+        : target.isRecentPastSession
+          ? "前日の出勤打刻がありません"
+          : "本日の出勤打刻がありません",
       status: 400,
     };
   }

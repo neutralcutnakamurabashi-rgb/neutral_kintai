@@ -39,6 +39,7 @@ import { TimeAdjuster, ValueDiff } from "@/components/kiosk/correction-inputs";
 import { ReasonSelect } from "@/components/kiosk/reason-select";
 import { TodayPunchLog } from "@/components/kiosk/today-punch-log";
 import type { CorrectionContext } from "@/lib/corrections/types";
+import type { KioskCorrectionDateOption } from "@/lib/corrections/service";
 import type { KioskSalesSummary } from "@/lib/sales/kiosk-summary";
 import { formatJstDateKey } from "@/lib/time/dates";
 import { cn } from "@/lib/utils";
@@ -51,7 +52,8 @@ type Screen =
   | "correction"
   | "missed-clockout"
   | "sales"
-  | "sales-view";
+  | "sales-view"
+  | "correction-date";
 
 const PIN_LENGTH = 4;
 
@@ -101,6 +103,13 @@ export default function KioskPage() {
   const [openSessions, setOpenSessions] = useState<KioskOpenSession[]>([]);
   const [correctionReturnScreen, setCorrectionReturnScreen] =
     useState<Screen>("actions");
+  const [correctionDateOptions, setCorrectionDateOptions] = useState<
+    KioskCorrectionDateOption[]
+  >([]);
+  const [pendingCorrectionOptions, setPendingCorrectionOptions] = useState<{
+    returnTo?: Screen;
+    field?: CorrectionField;
+  }>({});
   const [lastClockInMessage, setLastClockInMessage] = useState<string | null>(
     null,
   );
@@ -225,6 +234,8 @@ export default function KioskPage() {
     setSalesSummary(null);
     setSalesSummaryLoading(false);
     setSalesSummaryError(null);
+    setCorrectionDateOptions([]);
+    setPendingCorrectionOptions({});
   }
 
   function applyOpenSessionData(data: {
@@ -370,17 +381,18 @@ export default function KioskPage() {
     }
   }
 
-  async function openCorrection(options?: {
-    workDateKey?: string;
-    returnTo?: Screen;
-    field?: CorrectionField;
-  }) {
+  async function loadCorrectionContext(
+    workDateKey: string,
+    options?: {
+      returnTo?: Screen;
+      field?: CorrectionField;
+    },
+  ) {
     if (!selectedEmployee || !pin || !currentStoreId) return;
 
-    const targetWorkDateKey = options?.workDateKey ?? openSession?.workDateKey;
-    const targetSession = targetWorkDateKey
-      ? openSessions.find((session) => session.workDateKey === targetWorkDateKey)
-      : openSession;
+    const targetSession = openSessions.find(
+      (session) => session.workDateKey === workDateKey,
+    );
     const correctionStoreId = targetSession?.storeId ?? currentStoreId;
 
     setCorrectionLoading(true);
@@ -392,7 +404,7 @@ export default function KioskPage() {
           employeeId: selectedEmployee.id,
           pin,
           storeId: correctionStoreId,
-          workDateKey: targetWorkDateKey,
+          workDateKey,
         }),
       });
       const data = (await res.json()) as CorrectionContext | { error?: string };
@@ -406,12 +418,68 @@ export default function KioskPage() {
       }
 
       setCorrectionContext(data);
-      const initialField = options?.field ?? "clock_out";
+      const initialField =
+        options?.field ??
+        (data.isRecentPastSession ? "clock_in" : "clock_out");
       setCorrectionField(initialField);
       setCorrectedMinutes(getContextMinutes(data, initialField));
-      setCorrectionReason(data.isOpenPastSession ? "forgot" : null);
+      setCorrectionReason(
+        data.isOpenPastSession || data.isRecentPastSession ? "forgot" : null,
+      );
       setCorrectionReturnScreen(options?.returnTo ?? "actions");
       setScreen("correction");
+    } catch {
+      showToast(selectedEmployee.name, "通信エラーが発生しました");
+    } finally {
+      setCorrectionLoading(false);
+    }
+  }
+
+  async function openCorrection(options?: {
+    workDateKey?: string;
+    returnTo?: Screen;
+    field?: CorrectionField;
+  }) {
+    if (!selectedEmployee || !pin || !currentStoreId) return;
+
+    const explicitWorkDateKey =
+      options?.workDateKey ?? openSession?.workDateKey;
+    if (explicitWorkDateKey) {
+      await loadCorrectionContext(explicitWorkDateKey, options);
+      return;
+    }
+
+    setCorrectionLoading(true);
+    try {
+      const res = await fetch("/api/kiosk/corrections/dates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          employeeId: selectedEmployee.id,
+          pin,
+        }),
+      });
+      const data = (await res.json()) as {
+        dates?: KioskCorrectionDateOption[];
+        error?: string;
+      };
+
+      if (!res.ok || !data.dates?.length) {
+        showToast(
+          selectedEmployee.name,
+          data.error ?? "修正できる勤務日がありません",
+        );
+        return;
+      }
+
+      if (data.dates.length === 1) {
+        await loadCorrectionContext(data.dates[0].workDateKey, options);
+        return;
+      }
+
+      setCorrectionDateOptions(data.dates);
+      setPendingCorrectionOptions(options ?? {});
+      setScreen("correction-date");
     } catch {
       showToast(selectedEmployee.name, "通信エラーが発生しました");
     } finally {
@@ -475,9 +543,7 @@ export default function KioskPage() {
           employeeId: selectedEmployee.id,
           pin,
           storeId: correctionContext?.storeId ?? currentStoreId,
-          workDateKey: correctionContext?.isOpenPastSession
-            ? correctionContext.workDateKey
-            : undefined,
+          workDateKey: correctionContext?.workDateKey,
           field: correctionField,
           afterMinutes: correctedMinutes,
           reason: correctionReason,
@@ -907,7 +973,7 @@ export default function KioskPage() {
                 修正申請
               </button>
               <p className="text-center text-[11px] text-muted-foreground">
-                休憩・出退勤の打刻修正を店長に申請
+                本日・前日の出退勤・休憩を修正できます
               </p>
             </div>
 
@@ -1081,6 +1147,61 @@ export default function KioskPage() {
           </div>
         )}
 
+        {screen === "correction-date" && selectedEmployee && (
+          <div className="mx-auto w-full max-w-lg flex-1">
+            <button
+              type="button"
+              onClick={() => setScreen("actions")}
+              className="mb-6 flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+            >
+              ← 打刻画面に戻る
+            </button>
+
+            <p className="text-sm text-muted-foreground">{selectedEmployee.fullName}</p>
+            <h2 className="mt-1 text-2xl font-semibold">修正する日を選択</h2>
+            <p className="mt-2 text-sm text-muted-foreground">
+              本日または前日の勤務について、修正申請できます。
+            </p>
+
+            <div className="mt-6 space-y-3">
+              {correctionDateOptions.map((option) => {
+                const isToday = option.workDateKey === formatJstDateKey(new Date());
+                return (
+                  <button
+                    key={option.workDateKey}
+                    type="button"
+                    disabled={correctionLoading}
+                    onClick={() =>
+                      void loadCorrectionContext(
+                        option.workDateKey,
+                        pendingCorrectionOptions,
+                      )
+                    }
+                    className="flex w-full items-center justify-between rounded-xl border border-border bg-card px-4 py-4 text-left transition-colors hover:bg-muted disabled:opacity-50"
+                  >
+                    <div>
+                      <p className="text-sm font-medium">
+                        {option.workDateLabel}
+                        {isToday && (
+                          <span className="ml-2 text-xs text-muted-foreground">
+                            本日
+                          </span>
+                        )}
+                      </p>
+                      {option.isOpenPastSession && (
+                        <p className="mt-1 text-xs text-amber-800">
+                          退勤未入力
+                        </p>
+                      )}
+                    </div>
+                    <span className="text-sm text-muted-foreground">→</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {screen === "correction" && selectedEmployee && (
           <div className="mx-auto w-full max-w-lg flex-1">
             <button
@@ -1097,6 +1218,12 @@ export default function KioskPage() {
               <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
                 {correctionContext.workDateLabel}
                 の退勤忘れを修正しています。出社・休憩の打刻はそのまま活かされます。
+              </div>
+            )}
+            {correctionContext?.isRecentPastSession && (
+              <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950">
+                {correctionContext.workDateLabel}
+                の勤怠を修正しています。前日分の申請もここからできます。
               </div>
             )}
             <p className="mt-2 text-sm text-muted-foreground">

@@ -44,6 +44,25 @@ export function formatJstDateShort(dateKey: string): string {
   });
 }
 
+export function shiftWorkDateKey(dateKey: string, deltaDays: number): string {
+  const date = parseWorkDate(dateKey);
+  return formatJstDateKey(
+    new Date(date.getTime() + deltaDays * 86_400_000),
+  );
+}
+
+/** キオスクの修正申請で対象にできるのは本日と前日のみ */
+export function isWithinKioskCorrectionWindow(
+  workDateKey: string,
+  todayKey = formatJstDateKey(new Date()),
+): boolean {
+  if (workDateKey > todayKey) return false;
+  return (
+    workDateKey === todayKey ||
+    workDateKey === shiftWorkDateKey(todayKey, -1)
+  );
+}
+
 export function diffMinutes(start: Date, end: Date): number {
   return Math.max(0, Math.floor((end.getTime() - start.getTime()) / 60000));
 }
