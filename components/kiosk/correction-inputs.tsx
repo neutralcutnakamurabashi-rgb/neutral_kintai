@@ -27,6 +27,7 @@ export function TimeAdjuster({
   variant = "kiosk",
 }: TimeAdjusterProps) {
   const isKiosk = variant === "kiosk";
+  const showZeroShortcut = isDuration && min === 0;
 
   function adjust(delta: number) {
     const next = Math.min(max, Math.max(min, valueMinutes + delta));
@@ -69,6 +70,21 @@ export function TimeAdjuster({
           <Plus className="size-6" />
         </button>
       </div>
+      {showZeroShortcut && (
+        <button
+          type="button"
+          onClick={() => onChange(0)}
+          disabled={valueMinutes === 0}
+          className={cn(
+            "mt-3 w-full rounded-lg border px-3 py-2.5 text-sm font-medium transition-colors",
+            valueMinutes === 0
+              ? "cursor-default border-primary/30 bg-accent text-foreground"
+              : "border-border bg-background text-foreground/80 hover:bg-muted",
+          )}
+        >
+          休憩なし（0分）
+        </button>
+      )}
     </div>
   );
 }
