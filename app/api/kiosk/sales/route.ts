@@ -9,6 +9,7 @@ export async function POST(request: Request) {
       pin?: string;
       amount?: number;
       customerCount?: number;
+      workDateKey?: string;
     };
 
     const result = await submitKioskDailySales({
@@ -16,6 +17,7 @@ export async function POST(request: Request) {
       pin: body.pin ?? "",
       amount: Number(body.amount),
       customerCount: Number(body.customerCount),
+      workDateKey: body.workDateKey,
     });
 
     if (!result.ok) {

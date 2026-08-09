@@ -41,7 +41,7 @@ import { TodayPunchLog } from "@/components/kiosk/today-punch-log";
 import type { CorrectionContext } from "@/lib/corrections/types";
 import type { KioskCorrectionDateOption } from "@/lib/corrections/service";
 import type { KioskSalesSummary } from "@/lib/sales/kiosk-summary";
-import { formatJstDateKey } from "@/lib/time/dates";
+import { formatJstDateKey, formatJstDateLabel } from "@/lib/time/dates";
 import { cn } from "@/lib/utils";
 
 type Screen =
@@ -115,6 +115,12 @@ export default function KioskPage() {
   );
   const [salesAmount, setSalesAmount] = useState("");
   const [salesCustomers, setSalesCustomers] = useState("");
+  const [salesWorkDateKey, setSalesWorkDateKey] = useState(() =>
+    formatJstDateKey(new Date()),
+  );
+  const [salesReturnScreen, setSalesReturnScreen] = useState<
+    "actions" | "sales-view"
+  >("actions");
   const [salesSubmitting, setSalesSubmitting] = useState(false);
   const [salesSheetNote, setSalesSheetNote] = useState<string | null>(null);
   const [salesSummary, setSalesSummary] = useState<KioskSalesSummary | null>(
@@ -230,6 +236,8 @@ export default function KioskPage() {
     setLastClockInMessage(null);
     setSalesAmount("");
     setSalesCustomers("");
+    setSalesWorkDateKey(formatJstDateKey(new Date()));
+    setSalesReturnScreen("actions");
     setSalesSheetNote(null);
     setSalesSummary(null);
     setSalesSummaryLoading(false);
@@ -300,11 +308,29 @@ export default function KioskPage() {
   }
 
   const canEnterSales = Boolean(todayLog?.entries.length);
+  const todayKey = formatJstDateKey(new Date());
+  const isEditingPastSales = salesWorkDateKey !== todayKey;
 
   function openSalesScreen() {
     const existing = todayLog?.todaySales;
+    setSalesWorkDateKey(todayKey);
+    setSalesReturnScreen("actions");
     setSalesAmount(existing ? String(existing.amount) : "");
     setSalesCustomers(existing ? String(existing.customerCount) : "");
+    setSalesSheetNote(null);
+    setScreen("sales");
+  }
+
+  function openSalesEditFromSummary(row: {
+    workDate: string;
+    amount: number;
+    customerCount: number;
+  }) {
+    setSalesWorkDateKey(row.workDate);
+    setSalesReturnScreen("sales-view");
+    setSalesAmount(String(row.amount));
+    setSalesCustomers(String(row.customerCount));
+    setSalesSheetNote(null);
     setScreen("sales");
   }
 
@@ -356,6 +382,7 @@ export default function KioskPage() {
           pin,
           amount: Number(salesAmount),
           customerCount: Number(salesCustomers),
+          workDateKey: salesWorkDateKey,
         }),
       });
       const data = (await res.json()) as {
@@ -373,7 +400,12 @@ export default function KioskPage() {
       setSalesSheetNote(data.sheetNote ?? null);
       showToast(selectedEmployee.name, data.message ?? "売上を記録しました");
       await fetchTodayLog(selectedEmployee.id, pin);
-      setScreen("actions");
+
+      if (salesReturnScreen === "sales-view") {
+        await openSalesView();
+      } else {
+        setScreen("actions");
+      }
     } catch {
       showToast(selectedEmployee.name, "通信エラーが発生しました");
     } finally {
@@ -944,7 +976,7 @@ export default function KioskPage() {
                 売上を確認
               </button>
               <p className="text-center text-[11px] text-muted-foreground">
-                今月（21日〜）の累計と日別一覧を表示します
+                今月の累計・日別一覧。日付タップで後日分も修正できます
               </p>
               <button
                 type="button"
@@ -953,7 +985,7 @@ export default function KioskPage() {
                 className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-300/40 bg-emerald-50 px-4 py-4 text-sm font-medium text-emerald-950 transition-colors hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Banknote className="size-5" />
-                {todayLog?.todaySales ? "売上を変更" : "売上入力"}
+                {todayLog?.todaySales ? "本日の売上を変更" : "本日の売上入力"}
               </button>
               <p className="text-center text-[11px] text-muted-foreground">
                 勤務中いつでも入力・変更できます
@@ -1067,9 +1099,10 @@ export default function KioskPage() {
             <KioskSalesSummaryView
               employeeName={selectedEmployee.fullName}
               summary={salesSummary}
-              todayKey={formatJstDateKey(new Date())}
+              todayKey={todayKey}
               loading={salesSummaryLoading}
               error={salesSummaryError}
+              onEditDay={openSalesEditFromSummary}
             />
 
             <button
@@ -1086,16 +1119,27 @@ export default function KioskPage() {
           <div className="mx-auto w-full max-w-lg flex-1">
             <button
               type="button"
-              onClick={() => setScreen("actions")}
+              onClick={() =>
+                setScreen(
+                  salesReturnScreen === "sales-view" ? "sales-view" : "actions",
+                )
+              }
               className="mb-6 flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
             >
-              ← 打刻画面に戻る
+              ←{" "}
+              {salesReturnScreen === "sales-view"
+                ? "一覧に戻る"
+                : "打刻画面に戻る"}
             </button>
 
             <p className="text-sm text-muted-foreground">{selectedEmployee.fullName}</p>
-            <h2 className="mt-1 text-2xl font-semibold">売上入力</h2>
+            <h2 className="mt-1 text-2xl font-semibold">
+              {isEditingPastSales ? "売上の修正" : "売上入力"}
+            </h2>
             <p className="mt-2 text-sm text-muted-foreground">
-              {todayLog?.workDateLabel ?? "本日"}の売上と客数を入力してください。
+              {isEditingPastSales
+                ? `${formatJstDateLabel(salesWorkDateKey)}の売上と客数を修正してください。`
+                : `${todayLog?.workDateLabel ?? "本日"}の売上と客数を入力してください。`}
               登録後、個人売上シートにも自動で反映します。
             </p>
 
@@ -1141,7 +1185,11 @@ export default function KioskPage() {
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-4 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
               >
                 <Banknote className="size-5" />
-                {salesSubmitting ? "保存中…" : "登録する"}
+                {salesSubmitting
+                  ? "保存中…"
+                  : isEditingPastSales
+                    ? "修正を保存"
+                    : "登録する"}
               </button>
             </form>
           </div>

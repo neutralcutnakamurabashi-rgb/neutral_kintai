@@ -8,12 +8,19 @@ export function KioskSalesSummaryView({
   todayKey,
   loading,
   error,
+  onEditDay,
 }: {
   employeeName: string;
   summary: KioskSalesSummary | null;
   todayKey: string;
   loading: boolean;
   error: string | null;
+  onEditDay?: (row: {
+    workDate: string;
+    dateLabel: string;
+    amount: number;
+    customerCount: number;
+  }) => void;
 }) {
   if (loading) {
     return (
@@ -79,23 +86,31 @@ export function KioskSalesSummaryView({
               {summary.rows.map((row) => (
                 <tr
                   key={row.workDate}
+                  onClick={onEditDay ? () => onEditDay(row) : undefined}
                   className={cn(
                     "border-b border-border/60 last:border-0",
                     row.workDate === todayKey && "bg-emerald-50/80",
+                    onEditDay &&
+                      "cursor-pointer transition-colors hover:bg-muted/60 active:bg-muted",
                   )}
                 >
-                  <td className="px-4 py-2.5">
+                  <td className="px-4 py-3">
                     {row.dateLabel}
                     {row.workDate === todayKey && (
                       <span className="ml-1.5 text-[10px] text-emerald-800">
                         今日
                       </span>
                     )}
+                    {onEditDay && (
+                      <span className="ml-1.5 text-[10px] text-muted-foreground">
+                        修正
+                      </span>
+                    )}
                   </td>
-                  <td className="px-4 py-2.5 text-right tabular-nums">
+                  <td className="px-4 py-3 text-right tabular-nums">
                     {formatSalesYen(row.amount)}
                   </td>
-                  <td className="px-4 py-2.5 text-right tabular-nums">
+                  <td className="px-4 py-3 text-right tabular-nums">
                     {row.customerCount}客
                   </td>
                 </tr>
@@ -106,7 +121,9 @@ export function KioskSalesSummaryView({
       )}
 
       <p className="text-center text-[11px] leading-relaxed text-muted-foreground">
-        キオスクで入力した売上と、管理画面から登録された売上を表示しています。
+        {onEditDay
+          ? "日付をタップすると売上を修正できます。キオスク・管理画面の登録分を表示しています。"
+          : "キオスクで入力した売上と、管理画面から登録された売上を表示しています。"}
       </p>
     </div>
   );

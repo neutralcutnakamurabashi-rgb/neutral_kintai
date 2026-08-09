@@ -1,6 +1,11 @@
 import { verifyPin } from "@/lib/auth/password";
+import { getCurrentPayrollPeriod } from "@/lib/monthly/period";
 import { writeKioskSalesToSheet } from "@/lib/sales/sync-to-sheet";
-import { formatJstDateKey, parseWorkDate } from "@/lib/time/dates";
+import {
+  formatJstDateKey,
+  formatJstDateLabel,
+  parseWorkDate,
+} from "@/lib/time/dates";
 import { buildEffectiveWorkSession } from "@/lib/time/sync-session";
 import { prisma } from "@/lib/prisma";
 
@@ -19,6 +24,8 @@ export type KioskSalesSubmitResult =
       sheetNote: string | null;
     }
   | { ok: false; error: string; status: number };
+
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 export async function getEmployeeTodaySales(
   employeeId: string,
@@ -51,6 +58,7 @@ export async function submitKioskDailySales(input: {
   pin: string;
   amount: number;
   customerCount: number;
+  workDateKey?: string;
 }): Promise<KioskSalesSubmitResult> {
   if (!input.employeeId || !input.pin || !/^\d{4}$/.test(input.pin)) {
     return { ok: false, error: "入力が正しくありません", status: 400 };
@@ -63,6 +71,28 @@ export async function submitKioskDailySales(input: {
     input.customerCount < 0
   ) {
     return { ok: false, error: "売上・客数は0以上の整数で入力してください", status: 400 };
+  }
+
+  const todayKey = formatJstDateKey(new Date());
+  const workDateKey = input.workDateKey?.trim() || todayKey;
+
+  if (!DATE_PATTERN.test(workDateKey)) {
+    return { ok: false, error: "日付の形式が正しくありません", status: 400 };
+  }
+
+  if (workDateKey > todayKey) {
+    return { ok: false, error: "未来の日付には登録できません", status: 400 };
+  }
+
+  const period = getCurrentPayrollPeriod(todayKey);
+  const periodStart = formatJstDateKey(period.startDate);
+  const periodEnd = formatJstDateKey(period.endDate);
+  if (workDateKey < periodStart || workDateKey > periodEnd) {
+    return {
+      ok: false,
+      error: `売上の修正は現在の締め期間（${period.label}）内のみできます`,
+      status: 400,
+    };
   }
 
   const employee = await prisma.employee.findUnique({
@@ -84,12 +114,26 @@ export async function submitKioskDailySales(input: {
     return { ok: false, error: "PINが正しくありません", status: 401 };
   }
 
-  const workDateKey = formatJstDateKey(new Date());
-  const computed = await buildEffectiveWorkSession(input.employeeId, workDateKey);
-  if (!computed?.startedAt) {
+  const isToday = workDateKey === todayKey;
+  const [computed, existingSales] = await Promise.all([
+    buildEffectiveWorkSession(input.employeeId, workDateKey),
+    prisma.dailySales.findUnique({
+      where: {
+        employeeId_workDate: {
+          employeeId: input.employeeId,
+          workDate: parseWorkDate(workDateKey),
+        },
+      },
+      select: { id: true },
+    }),
+  ]);
+
+  if (!computed?.startedAt && !existingSales) {
     return {
       ok: false,
-      error: "本日の出勤打刻がありません。先に出勤してください",
+      error: isToday
+        ? "本日の出勤打刻がありません。先に出勤してください"
+        : `${formatJstDateLabel(workDateKey)}の出勤打刻がありません`,
       status: 400,
     };
   }
@@ -129,7 +173,9 @@ export async function submitKioskDailySales(input: {
 
   return {
     ok: true,
-    message: `${employee.fullName} の売上を記録しました`,
+    message: isToday
+      ? `${employee.fullName} の売上を記録しました`
+      : `${employee.fullName} の${formatJstDateLabel(workDateKey)}の売上を更新しました`,
     sales: {
       amount: record.amount,
       customerCount: record.customerCount,
