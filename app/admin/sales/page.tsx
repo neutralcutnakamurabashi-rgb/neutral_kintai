@@ -8,7 +8,9 @@ import {
   getPayrollPeriodContainingDate,
   shiftPayrollPeriod,
 } from "@/lib/monthly/period";
+import { getStoreDailySalesOverview } from "@/lib/sales/store-daily";
 import { buildSalesSheetTabName } from "@/lib/sales/tab-name";
+import { getServiceAccountEmail } from "@/lib/sheets/client";
 import { formatJstDateKey } from "@/lib/time/dates";
 
 export default async function SalesPage({
@@ -27,7 +29,10 @@ export default async function SalesPage({
     formatJstDateKey(period.startDate) ===
     formatJstDateKey(currentPeriod.startDate);
 
-  const overview = await getSalesManagementOverview(period);
+  const [overview, storeSales] = await Promise.all([
+    getSalesManagementOverview(period),
+    getStoreDailySalesOverview(),
+  ]);
 
   const prevPeriod = shiftPayrollPeriod(period, -1);
   const nextPeriod = shiftPayrollPeriod(period, 1);
@@ -40,6 +45,8 @@ export default async function SalesPage({
       periodParam={formatJstDateKey(period.startDate)}
       tabName={buildSalesSheetTabName(period.startDate)}
       rows={overview.rows}
+      storeSales={storeSales}
+      serviceAccountEmail={getServiceAccountEmail()}
       isOwner={session.role === "OWNER"}
       isCurrentPeriod={isCurrentPeriod}
       prevHref={`/admin/sales?period=${formatJstDateKey(prevPeriod.startDate)}`}

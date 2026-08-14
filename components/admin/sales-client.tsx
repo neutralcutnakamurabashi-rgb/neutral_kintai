@@ -7,8 +7,10 @@ import { AdminShell, SectionBlock } from "@/components/layout/admin-shell";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { SalesSyncButton } from "@/components/admin/sales-sync-button";
+import { StoreSalesOverview } from "@/components/admin/store-sales-overview";
 import type { AdminSalesManagementRow } from "@/lib/admin/types";
 import { formatSalesYen } from "@/lib/sales/format";
+import type { StoreDailySalesOverview } from "@/lib/sales/store-daily";
 import { cn } from "@/lib/utils";
 
 export function SalesClient({
@@ -18,6 +20,8 @@ export function SalesClient({
   periodParam,
   tabName,
   rows,
+  storeSales,
+  serviceAccountEmail,
   isOwner,
   isCurrentPeriod,
   prevHref,
@@ -29,6 +33,8 @@ export function SalesClient({
   periodParam: string;
   tabName: string;
   rows: AdminSalesManagementRow[];
+  storeSales: StoreDailySalesOverview;
+  serviceAccountEmail: string | null;
   isOwner: boolean;
   isCurrentPeriod: boolean;
   prevHref: string;
@@ -43,7 +49,7 @@ export function SalesClient({
   return (
     <AdminShell
       title="売上管理"
-      description={`締め期間 ${periodStart} 〜 ${periodEnd} の売上を確認・編集します`}
+      description="店舗の本日・昨日売上と、従業員の個人売上を確認します"
       periodLabel={periodLabel}
       actions={
         isCurrentPeriod ? (
@@ -56,39 +62,44 @@ export function SalesClient({
       }
     >
       <div className="space-y-6">
-        <div className="flex items-center gap-2">
-          <Link
-            href={prevHref}
-            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-          >
-            ← 前の期間
-          </Link>
-          <span className="text-sm font-medium tabular-nums">
-            {periodLabel}
-          </span>
-          {nextHref ? (
+        <StoreSalesOverview
+          data={storeSales}
+          serviceAccountEmail={serviceAccountEmail}
+        />
+
+        <SectionBlock title="従業員の個人売上">
+          <p className="text-xs text-muted-foreground">
+            締め期間 {periodStart} 〜 {periodEnd} の Neon データです。個人売上シートを直した場合は「売上を同期」で取り込んでください。行をクリックすると売上詳細を開きます。
+          </p>
+
+          <div className="flex items-center gap-2">
             <Link
-              href={nextHref}
+              href={prevHref}
               className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
             >
-              次の期間 →
+              ← 前の期間
             </Link>
-          ) : (
-            <span
-              className={cn(
-                buttonVariants({ variant: "outline", size: "sm" }),
-                "pointer-events-none opacity-40",
-              )}
-            >
-              次の期間 →
+            <span className="text-sm font-medium tabular-nums">
+              {periodLabel}
             </span>
-          )}
-        </div>
-
-        <SectionBlock title="従業員を選択">
-          <p className="text-xs text-muted-foreground">
-            表示は Neon のデータです。個人売上シートを直した場合は、ダッシュボードまたはこの画面の「売上を同期」で取り込んでください。行をクリックすると売上詳細を開きます。
-          </p>
+            {nextHref ? (
+              <Link
+                href={nextHref}
+                className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+              >
+                次の期間 →
+              </Link>
+            ) : (
+              <span
+                className={cn(
+                  buttonVariants({ variant: "outline", size: "sm" }),
+                  "pointer-events-none opacity-40",
+                )}
+              >
+                次の期間 →
+              </span>
+            )}
+          </div>
 
           <div className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
             <div className="overflow-x-auto">

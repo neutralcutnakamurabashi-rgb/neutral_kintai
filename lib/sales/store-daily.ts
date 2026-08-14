@@ -1,0 +1,208 @@
+import { getSheetsClient, hasSheetsCredentials } from "@/lib/sheets/client";
+import { parseSheetNumber } from "@/lib/sales/parse-rows";
+import { formatJstDateKey, shiftWorkDateKey } from "@/lib/time/dates";
+import { prisma } from "@/lib/prisma";
+
+/** 日別売上シート: E列=人数、N列=日合計（施術＋商品）。4行目が1日、35行目が月合計 */
+const CUSTOMER_COL = 4;
+const SALES_COL = 13;
+
+const DEFAULT_STORE_SHEET_IDS: Record<string, string> = {
+  sakuradai: "1m4ssQ6TeL-R5WilLx8hhg1tql2iwjAAwm1FU5XN7T_E",
+  fujimidai: "1dTNQNKP2Ti_m3TP-pqhRltTIklftkqaopEfy44N8-f8",
+  nakamurabashi: "1tMRtIEz3GFhWBTgjcuXtU_dVSmPQ7wNzXF_i_SFfJpE",
+};
+
+const STORE_SHEET_ENV_KEYS: Record<string, string> = {
+  sakuradai: "STORE_SALES_SAKURADAI_ID",
+  fujimidai: "STORE_SALES_FUJIMIDAI_ID",
+  nakamurabashi: "STORE_SALES_NAKAMURABASHI_ID",
+};
+
+const STORE_DISPLAY_ORDER = ["sakuradai", "fujimidai", "nakamurabashi"];
+
+export type StoreDailySalesDay = {
+  dateKey: string;
+  amount: number;
+  customerCount: number;
+};
+
+export type StoreDailySalesCard = {
+  storeId: string;
+  storeName: string;
+  today: StoreDailySalesDay;
+  yesterday: StoreDailySalesDay;
+  monthAmount: number;
+  monthLabel: string;
+  error: string | null;
+};
+
+export type StoreDailySalesOverview = {
+  todayKey: string;
+  yesterdayKey: string;
+  monthLabel: string;
+  stores: StoreDailySalesCard[];
+  sourceError: string | null;
+};
+
+type MonthGrid = {
+  days: Map<number, { amount: number; customerCount: number }>;
+  monthAmount: number;
+};
+
+function resolveStoreSpreadsheetId(storeId: string): string | null {
+  const envKey = STORE_SHEET_ENV_KEYS[storeId];
+  const fromEnv = envKey ? process.env[envKey]?.trim() : "";
+  return fromEnv || DEFAULT_STORE_SHEET_IDS[storeId] || null;
+}
+
+function monthTabName(dateKey: string): string {
+  const month = Number(dateKey.slice(5, 7));
+  return `${month}月`;
+}
+
+function dayNumber(dateKey: string): number {
+  return Number(dateKey.slice(8, 10));
+}
+
+function emptyDay(dateKey: string): StoreDailySalesDay {
+  return { dateKey, amount: 0, customerCount: 0 };
+}
+
+export function parseStoreMonthGrid(rows: unknown[][]): MonthGrid {
+  const days = new Map<number, { amount: number; customerCount: number }>();
+  let monthAmount = 0;
+
+  for (const row of rows) {
+    const label = row[0];
+    const labelText = label == null ? "" : String(label).trim();
+    if (labelText.includes("合計")) {
+      monthAmount = parseSheetNumber(row[SALES_COL]) ?? 0;
+      continue;
+    }
+
+    const day = parseSheetNumber(label);
+    if (day == null || day < 1 || day > 31) continue;
+
+    days.set(day, {
+      amount: parseSheetNumber(row[SALES_COL]) ?? 0,
+      customerCount: parseSheetNumber(row[CUSTOMER_COL]) ?? 0,
+    });
+  }
+
+  return { days, monthAmount };
+}
+
+function dayFromGrid(
+  grid: MonthGrid | null,
+  dateKey: string,
+): StoreDailySalesDay {
+  if (!grid) return emptyDay(dateKey);
+  const found = grid.days.get(dayNumber(dateKey));
+  return {
+    dateKey,
+    amount: found?.amount ?? 0,
+    customerCount: found?.customerCount ?? 0,
+  };
+}
+
+function isPermissionError(message: string): boolean {
+  return /permission|insufficient|403|not found|404/i.test(message);
+}
+
+async function fetchMonthGrid(
+  spreadsheetId: string,
+  dateKey: string,
+): Promise<MonthGrid> {
+  const sheets = getSheetsClient();
+  const tab = monthTabName(dateKey);
+  const response = await sheets.spreadsheets.values.get({
+    spreadsheetId,
+    range: `'${tab}'!A4:N35`,
+    valueRenderOption: "UNFORMATTED_VALUE",
+  });
+  return parseStoreMonthGrid((response.data.values ?? []) as unknown[][]);
+}
+
+export async function getStoreDailySalesOverview(
+  today = new Date(),
+): Promise<StoreDailySalesOverview> {
+  const todayKey = formatJstDateKey(today);
+  const yesterdayKey = shiftWorkDateKey(todayKey, -1);
+  const monthLabel = `${Number(todayKey.slice(5, 7))}月`;
+
+  const empty: StoreDailySalesOverview = {
+    todayKey,
+    yesterdayKey,
+    monthLabel,
+    stores: [],
+    sourceError: null,
+  };
+
+  if (!hasSheetsCredentials()) {
+    return {
+      ...empty,
+      sourceError:
+        "スプレッドシート認証が未設定のため、店舗売上を表示できません。",
+    };
+  }
+
+  const dbStores = await prisma.store.findMany({
+    select: { id: true, name: true },
+  });
+  const storeById = new Map(dbStores.map((store) => [store.id, store]));
+
+  const storeIds = [
+    ...STORE_DISPLAY_ORDER.filter((id) => storeById.has(id)),
+    ...dbStores
+      .map((store) => store.id)
+      .filter((id) => !STORE_DISPLAY_ORDER.includes(id)),
+  ].filter((id) => resolveStoreSpreadsheetId(id));
+
+  const yesterdaySameMonth = yesterdayKey.slice(0, 7) === todayKey.slice(0, 7);
+
+  const stores = await Promise.all(
+    storeIds.map(async (storeId): Promise<StoreDailySalesCard> => {
+      const storeName = storeById.get(storeId)?.name ?? storeId;
+      const spreadsheetId = resolveStoreSpreadsheetId(storeId);
+      const fallback: StoreDailySalesCard = {
+        storeId,
+        storeName,
+        today: emptyDay(todayKey),
+        yesterday: emptyDay(yesterdayKey),
+        monthAmount: 0,
+        monthLabel,
+        error: null,
+      };
+
+      if (!spreadsheetId) {
+        return { ...fallback, error: "日別売上シートが未設定です" };
+      }
+
+      try {
+        const currentGrid = await fetchMonthGrid(spreadsheetId, todayKey);
+        const yesterdayGrid = yesterdaySameMonth
+          ? currentGrid
+          : await fetchMonthGrid(spreadsheetId, yesterdayKey);
+
+        return {
+          ...fallback,
+          today: dayFromGrid(currentGrid, todayKey),
+          yesterday: dayFromGrid(yesterdayGrid, yesterdayKey),
+          monthAmount: currentGrid.monthAmount,
+        };
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "シート読み取りに失敗しました";
+        return {
+          ...fallback,
+          error: isPermissionError(message)
+            ? "日別売上シートをアプリ用アカウントへ共有してください"
+            : message,
+        };
+      }
+    }),
+  );
+
+  return { todayKey, yesterdayKey, monthLabel, stores, sourceError: null };
+}

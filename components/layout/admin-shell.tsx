@@ -33,12 +33,12 @@ type AdminUser = {
 const navItems = [
   { href: "/admin", label: "ダッシュボード", icon: LayoutDashboard },
   { href: "/admin/daily", label: "日次勤怠", icon: CalendarDays },
-  { href: "/admin/corrections", label: "修正申請", icon: ClipboardCheck },
-  { href: "/admin/paid-leave", label: "有給管理", icon: Palmtree },
   { href: "/admin/monthly", label: "月次勤怠", icon: BarChart3 },
   { href: "/admin/sales", label: "売上管理", icon: TrendingUp },
   { href: "/admin/pl", label: "PL用出力", icon: FileSpreadsheet },
+  { href: "/admin/corrections", label: "修正申請", icon: ClipboardCheck },
   { href: "/admin/employees", label: "従業員", icon: Users },
+  { href: "/admin/paid-leave", label: "有給管理", icon: Palmtree },
   { href: "/admin/stores", label: "店舗", icon: Building2 },
   { href: "/admin/audit", label: "監査ログ", icon: History },
 ];
