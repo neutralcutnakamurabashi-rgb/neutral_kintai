@@ -1,8 +1,9 @@
 import { getSheetsClient, hasSheetsCredentials } from "@/lib/sheets/client";
 import { parseSheetNumber } from "@/lib/sales/parse-rows";
+import { getStoreClosedOverrides } from "@/lib/sales/store-closed-days";
 import {
   buildStoreMonthForecast,
-  getStoreClosedRule,
+  resolveClosedDay,
   type StoreMonthForecast,
 } from "@/lib/sales/store-hours";
 import {
@@ -64,6 +65,7 @@ export type StoreMonthSalesRow = {
   runningAmount: number;
   isClosed: boolean;
   holidayName: string | null;
+  isOverride: boolean;
 };
 
 export type StoreMonthSalesDetail = {
@@ -257,8 +259,10 @@ export async function getStoreMonthSales(
   });
   if (!store) return null;
 
+  const overrides = await getStoreClosedOverrides(storeId, yearMonth);
+
   const emptyRows = dateKeys.map((dateKey) => {
-    const closed = getStoreClosedRule(storeId, dateKey);
+    const closed = resolveClosedDay(storeId, dateKey, overrides.get(dateKey));
     return {
       dateKey,
       dateLabel: formatJstDateLabel(dateKey),
@@ -267,6 +271,7 @@ export async function getStoreMonthSales(
       runningAmount: 0,
       isClosed: closed.isClosed,
       holidayName: closed.holidayName,
+      isOverride: closed.isOverride,
     };
   });
 
@@ -303,7 +308,7 @@ export async function getStoreMonthSales(
     let monthCustomers = 0;
     const rows = dateKeys.map((dateKey) => {
       const day = dayFromGrid(grid, dateKey);
-      const closed = getStoreClosedRule(storeId, dateKey);
+      const closed = resolveClosedDay(storeId, dateKey, overrides.get(dateKey));
       runningAmount += day.amount;
       monthCustomers += day.customerCount;
       return {
@@ -314,6 +319,7 @@ export async function getStoreMonthSales(
         runningAmount,
         isClosed: closed.isClosed,
         holidayName: closed.holidayName,
+        isOverride: closed.isOverride,
       };
     });
 

@@ -18,7 +18,7 @@ export default async function StoreSalesDetailPage({
   params: Promise<{ storeId: string }>;
   searchParams: Promise<{ month?: string }>;
 }) {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
   const { storeId } = await params;
   const { month } = await searchParams;
@@ -44,6 +44,7 @@ export default async function StoreSalesDetailPage({
           ? null
           : `/admin/sales/stores/${storeId}?month=${nextMonth}`
       }
+      isOwner={session.role === "OWNER"}
     />
   );
 }

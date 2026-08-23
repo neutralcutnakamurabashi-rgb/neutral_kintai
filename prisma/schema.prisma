@@ -85,6 +85,7 @@ model Store {
   corrections   Correction[]
   storeSummaries StoreSummary[]
   managerUsers  User[]          @relation("ManagerStore")
+  closedDays    StoreClosedDay[]
 
   @@map("stores")
 }
@@ -127,6 +128,22 @@ model Employee {
   dailySales       DailySales[]
 
   @@map("employees")
+}
+
+/// 店舗の定休日上書き（基本ルールと違う日だけ持つ）
+model StoreClosedDay {
+  id        String   @id @default(cuid())
+  storeId   String   @map("store_id")
+  workDate  DateTime @db.Date @map("work_date")
+  isClosed  Boolean  @map("is_closed")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  store Store @relation(fields: [storeId], references: [id])
+
+  @@unique([storeId, workDate])
+  @@index([storeId, workDate])
+  @@map("store_closed_days")
 }
 
 /// 日次個人売上（シート同期 or キオスク入力）

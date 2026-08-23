@@ -28,7 +28,12 @@ export function storeClosedRuleLabel(storeId: string): string {
   }
 }
 
-/** 店舗の基本定休日。毎月の手動調整はまだ入れていない */
+export type ResolvedClosedDay = StoreClosedRule & {
+  isOverride: boolean;
+  defaultClosed: boolean;
+};
+
+/** 店舗の基本定休日 */
 export function getStoreClosedRule(
   storeId: string,
   dateKey: string,
@@ -64,8 +69,29 @@ export function getStoreClosedRule(
   return { isClosed: false, holidayName };
 }
 
-export function countsAsBusinessDay(isClosed: boolean, amount: number): boolean {
-  return !isClosed || amount > 0;
+export function resolveClosedDay(
+  storeId: string,
+  dateKey: string,
+  override: boolean | undefined,
+): ResolvedClosedDay {
+  const base = getStoreClosedRule(storeId, dateKey);
+  if (override === undefined) {
+    return {
+      ...base,
+      isOverride: false,
+      defaultClosed: base.isClosed,
+    };
+  }
+  return {
+    isClosed: override,
+    holidayName: base.holidayName,
+    isOverride: true,
+    defaultClosed: base.isClosed,
+  };
+}
+
+export function countsAsBusinessDay(isClosed: boolean): boolean {
+  return !isClosed;
 }
 
 export function buildStoreMonthForecast(
@@ -75,10 +101,10 @@ export function buildStoreMonthForecast(
 ): StoreMonthForecast {
   const elapsedRows = rows.filter((row) => row.dateKey <= todayKey);
   const elapsedBusinessDays = elapsedRows.filter((row) =>
-    countsAsBusinessDay(row.isClosed, row.amount),
+    countsAsBusinessDay(row.isClosed),
   ).length;
   const monthBusinessDays = rows.filter((row) =>
-    countsAsBusinessDay(row.isClosed, row.amount),
+    countsAsBusinessDay(row.isClosed),
   ).length;
   const elapsedAmount = elapsedRows.reduce((sum, row) => sum + row.amount, 0);
 

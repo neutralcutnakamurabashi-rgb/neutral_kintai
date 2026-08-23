@@ -1,29 +1,71 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
 
 import {
   AdminShell,
   SectionBlock,
   StatCard,
 } from "@/components/layout/admin-shell";
+import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatSalesYen } from "@/lib/sales/format";
 import type { StoreMonthSalesDetail } from "@/lib/sales/store-daily";
 import { weekdayIndex } from "@/lib/time/dates";
 import { cn } from "@/lib/utils";
 
+function closedLabel(row: StoreMonthSalesDetail["rows"][number]): string | null {
+  if (!row.isClosed) return row.isOverride ? "営業（変更）" : null;
+  if (row.holidayName) {
+    return row.isOverride ? `定休・${row.holidayName}（変更）` : `定休・${row.holidayName}`;
+  }
+  return row.isOverride ? "定休（変更）" : "定休";
+}
+
 export function StoreSalesDetailClient({
   detail,
   serviceAccountEmail,
   prevHref,
   nextHref,
+  isOwner,
 }: {
   detail: StoreMonthSalesDetail;
   serviceAccountEmail: string | null;
   prevHref: string;
   nextHref: string | null;
+  isOwner: boolean;
 }) {
+  const router = useRouter();
+  const [savingDate, setSavingDate] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function toggleClosed(dateKey: string, nextClosed: boolean) {
+    setError(null);
+    setSavingDate(dateKey);
+    try {
+      const response = await fetch(
+        `/api/admin/sales/stores/${detail.storeId}/closed-days`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ dateKey, isClosed: nextClosed }),
+        },
+      );
+      const payload = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        setError(payload.error ?? "定休日の更新に失敗しました");
+        return;
+      }
+      router.refresh();
+    } catch {
+      setError("定休日の更新に失敗しました");
+    } finally {
+      setSavingDate(null);
+    }
+  }
+
   return (
     <AdminShell
       title={`${detail.storeName}の売上`}
@@ -111,19 +153,28 @@ export function StoreSalesDetailClient({
             <p className="text-xs text-muted-foreground">
               予想は「ここまでの売上 ÷ 経過した営業日 × その月の営業日」です。定休日の基本は
               {detail.forecast.ruleLabel}
-              。毎月の調整は次の段階で入れます。
+              。
+              {isOwner
+                ? "表の「定休にする／営業にする」で、この月だけ変更できます。"
+                : "この月の変更はオーナーが表から行います。"}
             </p>
 
             <SectionBlock title="日別売上">
               <p className="text-xs text-muted-foreground">
                 各店舗の日別売上シートから読み込んでいます。累計はその月の1日からの合計です。定休の日は平均の日数に含めていません。
               </p>
+              {error && (
+                <p className="text-sm text-destructive">{error}</p>
+              )}
               <div className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[560px] text-sm">
+                  <table className="w-full min-w-[640px] text-sm">
                     <thead>
                       <tr className="border-b border-border bg-muted/40">
-                        {["日付", "日売上", "客数", "累計"].map((header) => (
+                        {(isOwner
+                          ? ["日付", "日売上", "客数", "累計", "営業日"]
+                          : ["日付", "日売上", "客数", "累計"]
+                        ).map((header) => (
                           <th
                             key={header}
                             className="px-4 py-2.5 text-left text-xs font-medium text-muted-foreground"
@@ -137,6 +188,7 @@ export function StoreSalesDetailClient({
                       {detail.rows.map((row) => {
                         const weekday = weekdayIndex(row.dateKey);
                         const isToday = row.dateKey === detail.todayKey;
+                        const label = closedLabel(row);
                         return (
                           <tr
                             key={row.dateKey}
@@ -159,12 +211,18 @@ export function StoreSalesDetailClient({
                                   本日
                                 </span>
                               )}
-                              {row.isClosed && (
+                              {label && (
                                 <span className="ml-2 text-xs text-muted-foreground">
-                                  {row.holidayName
-                                    ? `定休・${row.holidayName}`
-                                    : "定休"}
+                                  {label}
                                 </span>
+                              )}
+                              {row.isOverride && (
+                                <Badge
+                                  variant="warning"
+                                  className="ml-2 align-middle"
+                                >
+                                  変更
+                                </Badge>
                               )}
                             </td>
                             <td className="px-4 py-2.5 tabular-nums">
@@ -176,6 +234,25 @@ export function StoreSalesDetailClient({
                             <td className="px-4 py-2.5 tabular-nums">
                               {formatSalesYen(row.runningAmount)}
                             </td>
+                            {isOwner && (
+                              <td className="px-4 py-2.5">
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  disabled={savingDate === row.dateKey}
+                                  onClick={() =>
+                                    toggleClosed(row.dateKey, !row.isClosed)
+                                  }
+                                >
+                                  {savingDate === row.dateKey
+                                    ? "更新中…"
+                                    : row.isClosed
+                                      ? "営業にする"
+                                      : "定休にする"}
+                                </Button>
+                              </td>
+                            )}
                           </tr>
                         );
                       })}
@@ -192,6 +269,7 @@ export function StoreSalesDetailClient({
                         <td className="px-4 py-2.5 tabular-nums">
                           {formatSalesYen(detail.monthAmount)}
                         </td>
+                        {isOwner && <td className="px-4 py-2.5" />}
                       </tr>
                     </tfoot>
                   </table>
