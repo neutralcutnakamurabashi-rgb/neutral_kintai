@@ -1,6 +1,11 @@
 import { getSheetsClient, hasSheetsCredentials } from "@/lib/sheets/client";
 import { parseSheetNumber } from "@/lib/sales/parse-rows";
 import {
+  buildStoreMonthForecast,
+  getStoreClosedRule,
+  type StoreMonthForecast,
+} from "@/lib/sales/store-hours";
+import {
   formatJstDateKey,
   formatJstDateLabel,
   formatYearMonthLabel,
@@ -57,6 +62,8 @@ export type StoreMonthSalesRow = {
   amount: number;
   customerCount: number;
   runningAmount: number;
+  isClosed: boolean;
+  holidayName: string | null;
 };
 
 export type StoreMonthSalesDetail = {
@@ -68,6 +75,7 @@ export type StoreMonthSalesDetail = {
   rows: StoreMonthSalesRow[];
   monthAmount: number;
   monthCustomers: number;
+  forecast: StoreMonthForecast;
   error: string | null;
   sourceError: string | null;
 };
@@ -249,21 +257,29 @@ export async function getStoreMonthSales(
   });
   if (!store) return null;
 
+  const emptyRows = dateKeys.map((dateKey) => {
+    const closed = getStoreClosedRule(storeId, dateKey);
+    return {
+      dateKey,
+      dateLabel: formatJstDateLabel(dateKey),
+      amount: 0,
+      customerCount: 0,
+      runningAmount: 0,
+      isClosed: closed.isClosed,
+      holidayName: closed.holidayName,
+    };
+  });
+
   const empty: StoreMonthSalesDetail = {
     storeId: store.id,
     storeName: store.name,
     yearMonth,
     monthLabel,
     todayKey,
-    rows: dateKeys.map((dateKey) => ({
-      dateKey,
-      dateLabel: formatJstDateLabel(dateKey),
-      amount: 0,
-      customerCount: 0,
-      runningAmount: 0,
-    })),
+    rows: emptyRows,
     monthAmount: 0,
     monthCustomers: 0,
+    forecast: buildStoreMonthForecast(storeId, emptyRows, todayKey),
     error: null,
     sourceError: null,
   };
@@ -287,6 +303,7 @@ export async function getStoreMonthSales(
     let monthCustomers = 0;
     const rows = dateKeys.map((dateKey) => {
       const day = dayFromGrid(grid, dateKey);
+      const closed = getStoreClosedRule(storeId, dateKey);
       runningAmount += day.amount;
       monthCustomers += day.customerCount;
       return {
@@ -295,6 +312,8 @@ export async function getStoreMonthSales(
         amount: day.amount,
         customerCount: day.customerCount,
         runningAmount,
+        isClosed: closed.isClosed,
+        holidayName: closed.holidayName,
       };
     });
 
@@ -303,6 +322,7 @@ export async function getStoreMonthSales(
       rows,
       monthAmount: runningAmount,
       monthCustomers,
+      forecast: buildStoreMonthForecast(storeId, rows, todayKey),
     };
   } catch (error) {
     const message =
