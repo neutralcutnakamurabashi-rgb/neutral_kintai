@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 import { SectionBlock } from "@/components/layout/admin-shell";
@@ -20,7 +21,7 @@ export function StoreSalesOverview({
   return (
     <SectionBlock title="店舗売上">
       <p className="text-xs text-muted-foreground">
-        各店舗の日別売上シート（暦月・1日〜本日）から読み込みます。個人売上とは別の数字です。
+        各店舗の日別売上シート（暦月・1日〜本日）から読み込みます。店舗を押すと、その月の日別売上が見られます。個人売上とは別の数字です。
       </p>
 
       {data.sourceError ? (
@@ -60,11 +61,17 @@ export function StoreSalesOverview({
             {data.stores.map((store) => {
               const selected = day === "today" ? store.today : store.yesterday;
               return (
-                <div
+                <Link
                   key={store.storeId}
-                  className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"
+                  href={`/admin/sales/stores/${store.storeId}`}
+                  className="rounded-xl bg-card p-4 ring-1 ring-foreground/10 transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <p className="text-sm font-semibold">{store.storeName}</p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-semibold">{store.storeName}</p>
+                    <span className="text-xs text-muted-foreground">
+                      月の詳細 →
+                    </span>
+                  </div>
                   {store.error ? (
                     <p className="mt-3 text-sm text-muted-foreground">
                       {store.error}
@@ -104,7 +111,7 @@ export function StoreSalesOverview({
                       </div>
                     </>
                   )}
-                </div>
+                </Link>
               );
             })}
           </div>

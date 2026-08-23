@@ -73,3 +73,49 @@ export function parseJstDateTime(dateKey: string, time: string): Date {
   const [hour, minute] = time.split(":").map(Number);
   return new Date(Date.UTC(year, month - 1, day, hour - 9, minute, 0));
 }
+
+const YEAR_MONTH_RE = /^\d{4}-\d{2}$/;
+
+export function formatYearMonth(dateKey: string): string {
+  return dateKey.slice(0, 7);
+}
+
+export function isYearMonth(value: string): boolean {
+  return YEAR_MONTH_RE.test(value);
+}
+
+/** 未指定・不正な値、または当月より先は当月に揃える */
+export function resolveYearMonth(
+  value: string | undefined,
+  currentYearMonth: string,
+): string {
+  if (!value || !isYearMonth(value) || value > currentYearMonth) {
+    return currentYearMonth;
+  }
+  return value;
+}
+
+export function shiftYearMonth(yearMonth: string, deltaMonths: number): string {
+  const [year, month] = yearMonth.split("-").map(Number);
+  const shifted = new Date(Date.UTC(year, month - 1 + deltaMonths, 1));
+  return `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+export function formatYearMonthLabel(yearMonth: string): string {
+  const [year, month] = yearMonth.split("-").map(Number);
+  return `${year}年${month}月`;
+}
+
+export function yearMonthDateKeys(yearMonth: string): string[] {
+  const [year, month] = yearMonth.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return Array.from(
+    { length: lastDay },
+    (_, index) => `${yearMonth}-${String(index + 1).padStart(2, "0")}`,
+  );
+}
+
+/** 日付キーの曜日（0=日 … 6=土）。キーは暦日なので UTC 曜日で足りる */
+export function weekdayIndex(dateKey: string): number {
+  return parseWorkDate(dateKey).getUTCDay();
+}

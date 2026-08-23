@@ -49,7 +49,7 @@ export function SalesClient({
   return (
     <AdminShell
       title="売上管理"
-      description="店舗の本日・昨日売上と、従業員の個人売上を確認します"
+      description="店舗の本日・昨日売上と、従業員の個人売上を確認します。店舗を押すと月の日別売上が見られます。"
       periodLabel={periodLabel}
       actions={
         isCurrentPeriod ? (

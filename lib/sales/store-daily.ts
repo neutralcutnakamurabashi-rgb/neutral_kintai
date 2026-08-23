@@ -1,6 +1,12 @@
 import { getSheetsClient, hasSheetsCredentials } from "@/lib/sheets/client";
 import { parseSheetNumber } from "@/lib/sales/parse-rows";
-import { formatJstDateKey, shiftWorkDateKey } from "@/lib/time/dates";
+import {
+  formatJstDateKey,
+  formatJstDateLabel,
+  formatYearMonthLabel,
+  shiftWorkDateKey,
+  yearMonthDateKeys,
+} from "@/lib/time/dates";
 import { prisma } from "@/lib/prisma";
 
 /** 日別売上シート: E列=人数、N列=日合計（施術＋商品）。4行目が1日、35行目が月合計 */
@@ -42,6 +48,27 @@ export type StoreDailySalesOverview = {
   yesterdayKey: string;
   monthLabel: string;
   stores: StoreDailySalesCard[];
+  sourceError: string | null;
+};
+
+export type StoreMonthSalesRow = {
+  dateKey: string;
+  dateLabel: string;
+  amount: number;
+  customerCount: number;
+  runningAmount: number;
+};
+
+export type StoreMonthSalesDetail = {
+  storeId: string;
+  storeName: string;
+  yearMonth: string;
+  monthLabel: string;
+  todayKey: string;
+  rows: StoreMonthSalesRow[];
+  monthAmount: number;
+  monthCustomers: number;
+  error: string | null;
   sourceError: string | null;
 };
 
@@ -205,4 +232,86 @@ export async function getStoreDailySalesOverview(
   );
 
   return { todayKey, yesterdayKey, monthLabel, stores, sourceError: null };
+}
+
+export async function getStoreMonthSales(
+  storeId: string,
+  yearMonth: string,
+  today = new Date(),
+): Promise<StoreMonthSalesDetail | null> {
+  const todayKey = formatJstDateKey(today);
+  const monthLabel = formatYearMonthLabel(yearMonth);
+  const dateKeys = yearMonthDateKeys(yearMonth);
+
+  const store = await prisma.store.findUnique({
+    where: { id: storeId },
+    select: { id: true, name: true },
+  });
+  if (!store) return null;
+
+  const empty: StoreMonthSalesDetail = {
+    storeId: store.id,
+    storeName: store.name,
+    yearMonth,
+    monthLabel,
+    todayKey,
+    rows: dateKeys.map((dateKey) => ({
+      dateKey,
+      dateLabel: formatJstDateLabel(dateKey),
+      amount: 0,
+      customerCount: 0,
+      runningAmount: 0,
+    })),
+    monthAmount: 0,
+    monthCustomers: 0,
+    error: null,
+    sourceError: null,
+  };
+
+  if (!hasSheetsCredentials()) {
+    return {
+      ...empty,
+      sourceError:
+        "スプレッドシート認証が未設定のため、店舗売上を表示できません。",
+    };
+  }
+
+  const spreadsheetId = resolveStoreSpreadsheetId(storeId);
+  if (!spreadsheetId) {
+    return { ...empty, error: "日別売上シートが未設定です" };
+  }
+
+  try {
+    const grid = await fetchMonthGrid(spreadsheetId, `${yearMonth}-01`);
+    let runningAmount = 0;
+    let monthCustomers = 0;
+    const rows = dateKeys.map((dateKey) => {
+      const day = dayFromGrid(grid, dateKey);
+      runningAmount += day.amount;
+      monthCustomers += day.customerCount;
+      return {
+        dateKey,
+        dateLabel: formatJstDateLabel(dateKey),
+        amount: day.amount,
+        customerCount: day.customerCount,
+        runningAmount,
+      };
+    });
+
+    return {
+      ...empty,
+      rows,
+      monthAmount: runningAmount,
+      monthCustomers,
+    };
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "シート読み取りに失敗しました";
+    return {
+      ...empty,
+      error: isPermissionError(message)
+        ? "日別売上シートをアプリ用アカウントへ共有してください"
+        : message,
+    };
+  }
 }
