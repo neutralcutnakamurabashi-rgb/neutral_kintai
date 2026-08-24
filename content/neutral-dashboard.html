@@ -1,0 +1,1012 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neutral 経営ダッシュボード</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700&family=Sora:wght@500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg0: #eef3f1;
+    --bg1: #f7faf8;
+    --panel: rgba(255,255,255,.82);
+    --ink: #0b1520;
+    --ink2: #334155;
+    --muted: #64748b;
+    --line: rgba(15, 23, 42, .08);
+    --teal: #0d9488;
+    --teal-deep: #0f766e;
+    --teal-soft: rgba(13, 148, 136, .12);
+    --sky: #0284c7;
+    --amber: #d97706;
+    --amber-soft: rgba(217, 119, 6, .12);
+    --rose: #e11d48;
+    --rose-soft: rgba(225, 29, 72, .1);
+    --radius: 18px;
+    --shadow: 0 18px 50px rgba(15, 23, 42, .08);
+    --font-ui: "Sora", "Noto Sans JP", sans-serif;
+    --font-body: "Noto Sans JP", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    color: var(--ink);
+    font-family: var(--font-body);
+    background:
+      radial-gradient(900px 480px at 8% -10%, #c7f0e6 0%, transparent 55%),
+      radial-gradient(700px 420px at 95% 0%, #dbeafe 0%, transparent 50%),
+      radial-gradient(600px 400px at 70% 100%, #e2e8f0 0%, transparent 45%),
+      linear-gradient(180deg, var(--bg1), var(--bg0));
+    overflow: hidden;
+  }
+
+  .app {
+    height: 100%;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    gap: 14px;
+    padding: 14px 16px 16px;
+    max-width: 1480px;
+    margin: 0 auto;
+  }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 12px 16px;
+    background: rgba(255,255,255,.65);
+    backdrop-filter: blur(16px);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: 0 8px 30px rgba(15,23,42,.04);
+    flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .hamburger {
+    display: none;
+    width: 40px; height: 40px; padding: 0;
+    border: 1px solid var(--line); border-radius: 12px;
+    background: #fff; cursor: pointer; flex-shrink: 0;
+    flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  }
+  .hamburger span {
+    display: block; width: 16px; height: 2px; border-radius: 2px;
+    background: var(--ink); transition: transform .2s ease, opacity .2s ease;
+  }
+  body.menu-open .hamburger span:nth-child(1) { transform: translateY(6px) rotate(45deg); }
+  body.menu-open .hamburger span:nth-child(2) { opacity: 0; }
+  body.menu-open .hamburger span:nth-child(3) { transform: translateY(-6px) rotate(-45deg); }
+  .logo {
+    width: 38px; height: 38px; border-radius: 12px;
+    background: linear-gradient(145deg, #0f766e, #134e4a);
+    display: grid; place-items: center; color: #fff;
+    font-family: var(--font-ui); font-weight: 700; font-size: 14px; flex-shrink: 0;
+  }
+  .brand h1 {
+    margin: 0; font-family: var(--font-ui); font-size: 16px; font-weight: 700; letter-spacing: -.02em;
+  }
+  .brand .tagline { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+  .brand .current-view {
+    display: none; margin: 2px 0 0; font-size: 12px; font-weight: 700; color: var(--teal-deep);
+  }
+  .menu-close { display: none; }
+  .menu-backdrop { display: none; }
+
+  .top-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .seg {
+    display: inline-flex; padding: 3px; background: #f1f5f9;
+    border-radius: 999px; border: 1px solid var(--line);
+  }
+  .seg button {
+    border: 0; background: transparent; color: var(--muted);
+    font-family: var(--font-body); font-size: 12px; font-weight: 600;
+    padding: 7px 12px; border-radius: 999px; cursor: pointer;
+  }
+  .seg button.active {
+    background: #fff; color: var(--ink); box-shadow: 0 2px 8px rgba(15,23,42,.08);
+  }
+  .month-pill {
+    font-family: var(--font-ui); font-size: 12px; font-weight: 600;
+    color: var(--teal-deep); background: var(--teal-soft);
+    border: 1px solid rgba(13,148,136,.18); padding: 8px 12px; border-radius: 999px;
+  }
+
+  .panes {
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: 14px;
+  }
+  .pane {
+    min-height: 0;
+    background: var(--panel);
+    backdrop-filter: blur(18px);
+    border: 1px solid rgba(255,255,255,.7);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .pane-head {
+    padding: 16px 18px 12px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .pane-head h2 {
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .pane-head .hint { font-size: 11px; color: #94a3b8; }
+  .pane-body { padding: 12px; overflow: auto; flex: 1; }
+
+  .alerts {
+    margin: 0 0 12px;
+    padding: 12px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, rgba(13,148,136,.1), rgba(2,132,199,.08));
+    border: 1px solid rgba(13,148,136,.15);
+  }
+  .alerts .label {
+    margin: 0 0 8px; font-size: 11px; font-weight: 700;
+    letter-spacing: .06em; text-transform: uppercase; color: var(--teal-deep);
+  }
+  .alert-item {
+    padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.75);
+    border: 1px solid transparent; font-size: 12px; line-height: 1.45;
+    cursor: pointer; margin-bottom: 6px; color: var(--ink2);
+  }
+  .alert-item:last-child { margin-bottom: 0; }
+  .alert-item:hover { border-color: rgba(13,148,136,.25); }
+  .alert-item strong { color: var(--ink); }
+
+  .menu { display: flex; flex-direction: column; gap: 6px; }
+  .menu-btn {
+    width: 100%; text-align: left; border: 1px solid var(--line);
+    background: #fff; border-radius: 14px; padding: 12px 12px 11px;
+    cursor: pointer; font-family: inherit; color: inherit; transition: .15s ease;
+  }
+  .menu-btn:hover { border-color: rgba(13,148,136,.3); }
+  .menu-btn.active {
+    border-color: rgba(13,148,136,.45);
+    box-shadow: 0 0 0 2px rgba(13,148,136,.12);
+    background: linear-gradient(180deg, #fff, #f0fdfa);
+  }
+  .menu-btn .row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .menu-btn .title { font-size: 13px; font-weight: 700; }
+  .menu-btn .desc { margin: 5px 0 0; font-size: 11px; color: var(--muted); line-height: 1.45; }
+  .badge {
+    font-size: 10px; font-weight: 700; padding: 3px 7px; border-radius: 999px;
+    background: #f1f5f9; color: var(--muted); white-space: nowrap;
+  }
+  .badge.ok { background: var(--teal-soft); color: var(--teal-deep); }
+  .badge.warn { background: var(--amber-soft); color: var(--amber); }
+  .badge.rose { background: var(--rose-soft); color: var(--rose); }
+  .badge.info { background: rgba(2,132,199,.12); color: var(--sky); }
+
+  .section-title {
+    margin: 0 0 4px;
+    font-family: var(--font-ui); font-size: 20px; font-weight: 700;
+  }
+  .section-sub { margin: 0 0 14px; font-size: 13px; color: var(--muted); line-height: 1.6; }
+  .section-label {
+    margin: 0 0 6px; font-size: 11px; font-weight: 700;
+    letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
+  }
+
+  .company-card {
+    display: grid;
+    grid-template-columns: 1.1fr 1fr;
+    gap: 14px;
+    padding: 16px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, rgba(13,148,136,.12), rgba(2,132,199,.08));
+    border: 1px solid rgba(13,148,136,.16);
+    margin-bottom: 14px;
+  }
+  .company-card .k { margin: 0; font-size: 12px; font-weight: 700; color: var(--muted); }
+  .company-card .v {
+    margin: 6px 0 0; font-family: var(--font-ui); font-size: 34px; font-weight: 700; letter-spacing: -.03em;
+  }
+  .company-card .d { margin: 8px 0 0; font-size: 13px; font-weight: 600; }
+  .company-card .note { margin: 10px 0 0; font-size: 12px; color: var(--ink2); line-height: 1.55; }
+
+  .up { color: var(--teal-deep); }
+  .down { color: var(--rose); }
+  .flat { color: var(--muted); }
+
+  .flags { display: flex; flex-direction: column; gap: 8px; justify-content: center; }
+  .flag {
+    padding: 10px 12px; border-radius: 12px; background: #fff;
+    border: 1px solid var(--line); font-size: 12px; line-height: 1.5;
+  }
+  .flag strong { display: block; margin-bottom: 2px; }
+  .flag.amber { border-color: rgba(217,119,6,.25); background: var(--amber-soft); }
+  .flag.rose { border-color: rgba(225,29,72,.2); background: var(--rose-soft); }
+  .flag.teal { border-color: rgba(13,148,136,.2); background: var(--teal-soft); }
+
+  .store-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .store-card {
+    background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px;
+    cursor: pointer; transition: .15s ease; text-align: left; width: 100%;
+    font-family: inherit; color: inherit;
+  }
+  .store-card:hover { border-color: rgba(13,148,136,.35); }
+  .store-card h3 {
+    margin: 0 0 10px; font-family: var(--font-ui); font-size: 14px; font-weight: 700;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+
+  .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+  .metric { padding: 8px 9px; border-radius: 10px; background: #f8fafc; }
+  .metric.hl-down { background: var(--rose-soft); }
+  .metric.hl-warn { background: var(--amber-soft); }
+  .metric.hl-ok { background: var(--teal-soft); }
+  .metric .k { margin: 0; font-size: 10px; font-weight: 700; color: var(--muted); }
+  .metric .v { margin: 3px 0 0; font-family: var(--font-ui); font-size: 15px; font-weight: 700; }
+  .metric .d { margin: 2px 0 0; font-size: 11px; font-weight: 600; }
+
+  .chart-wrap {
+    background: #fff; border: 1px solid var(--line); border-radius: 14px;
+    padding: 14px; margin-bottom: 10px;
+  }
+  .chart-wrap:last-child { margin-bottom: 0; }
+  .chart-wrap .chart-label {
+    margin: 0 0 10px; font-size: 11px; font-weight: 700;
+    letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+  }
+  .chart-wrap canvas { max-height: 240px; }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .card {
+    background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px;
+  }
+  .card .k { margin: 0; font-size: 11px; font-weight: 700; color: var(--muted); }
+  .card .v { margin: 6px 0 0; font-family: var(--font-ui); font-size: 22px; font-weight: 700; }
+  .card .d { margin: 4px 0 0; font-size: 12px; font-weight: 600; }
+
+  .note, .footnote {
+    margin: 10px 0 0; font-size: 12px; color: var(--muted); line-height: 1.55;
+  }
+
+  .trials { display: flex; flex-direction: column; gap: 8px; }
+  .trial {
+    padding: 12px; border-radius: 12px; background: #fff;
+    border: 1px solid var(--line); font-size: 13px; line-height: 1.5;
+  }
+  .trial .meta { margin-top: 4px; font-size: 11px; color: var(--muted); }
+  .trial-form { display: flex; gap: 6px; margin-top: 12px; }
+  .trial-form input {
+    flex: 1; border: 1px solid var(--line); border-radius: 10px;
+    padding: 9px 11px; font-family: inherit; font-size: 13px;
+  }
+  .btn {
+    border: 0; border-radius: 10px; padding: 9px 12px;
+    font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .btn.primary { background: var(--teal-deep); color: #fff; }
+  .btn.ghost { background: #f1f5f9; color: var(--ink2); }
+  .btn.tiny { padding: 4px 8px; font-size: 11px; margin-left: 6px; }
+
+  .legend {
+    margin: 0; padding: 12px; border-radius: 12px;
+    background: #f8fafc; border: 1px solid var(--line);
+    font-size: 13px; color: var(--ink2); line-height: 1.65;
+  }
+
+  .demo-controls {
+    display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; align-items: center;
+  }
+  .demo-controls select {
+    border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px;
+    font-family: inherit; font-size: 13px; background: #fff;
+  }
+  .pill {
+    font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 999px;
+    background: #f1f5f9; color: var(--muted);
+  }
+  .pill.amber { background: var(--amber-soft); color: var(--amber); }
+  .pill.rose { background: var(--rose-soft); color: var(--rose); }
+  .pill.teal { background: var(--teal-soft); color: var(--teal-deep); }
+
+  .owner-only.hidden, .manager-only.hidden, .manager-hidden.hidden, .hidden { display: none !important; }
+
+  @media (max-width: 960px) {
+    .app { height: 100%; }
+    .topbar { position: relative; z-index: 30; }
+    .hamburger { display: flex; }
+    .brand .tagline { display: none; }
+    .brand .current-view { display: block; }
+    .panes {
+      grid-template-columns: 1fr;
+      position: relative;
+      overflow: hidden;
+    }
+    .menu-backdrop {
+      display: block;
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      background: rgba(15, 23, 42, .38);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .22s ease;
+      border-radius: var(--radius);
+    }
+    body.menu-open .menu-backdrop {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .menu-pane {
+      position: absolute;
+      top: 0; left: 0; bottom: 0;
+      width: min(320px, 88vw);
+      z-index: 20;
+      transform: translateX(calc(-100% - 20px));
+      transition: transform .25s ease;
+      max-height: none;
+      pointer-events: none;
+    }
+    body.menu-open .menu-pane {
+      transform: translateX(0);
+      pointer-events: auto;
+    }
+    .menu-pane .hint { display: none; }
+    .menu-close {
+      display: grid; place-items: center;
+      width: 32px; height: 32px; margin-left: auto;
+      border: 1px solid var(--line); border-radius: 10px;
+      background: #fff; color: var(--ink2); cursor: pointer;
+      font-size: 18px; line-height: 1;
+    }
+    .pane-head { align-items: center; }
+    .company-card, .store-grid, .grid-2 { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <button type="button" class="hamburger" id="menuToggle" aria-label="メニューを開く" aria-expanded="false" aria-controls="menuPane">
+          <span></span><span></span><span></span>
+        </button>
+        <div class="logo">N</div>
+        <div>
+          <h1>Neutral 経営ダッシュボード</h1>
+          <p class="tagline">蓄積データを自動で揃え、判断しやすくする</p>
+          <p class="current-view" id="currentViewTitle">全社・店舗概観</p>
+        </div>
+      </div>
+      <div class="top-controls">
+        <div class="seg" id="roleSeg" aria-label="役割切替">
+          <button type="button" data-role="owner" class="active">経営者</button>
+          <button type="button" data-role="manager">店長</button>
+        </div>
+        <span class="month-pill">2024年7月（サンプル）</span>
+      </div>
+    </header>
+
+    <main class="panes">
+      <div class="menu-backdrop" id="menuBackdrop"></div>
+      <!-- Left: Menu -->
+      <section class="pane menu-pane" id="menuPane">
+        <div class="pane-head">
+          <h2>Menu</h2>
+          <span class="hint">選ぶ → 深掘り</span>
+          <button type="button" class="menu-close" id="menuClose" aria-label="メニューを閉じる">×</button>
+        </div>
+        <div class="pane-body">
+          <div class="alerts">
+            <p class="label">注目（ルール）</p>
+            <div class="alert-item" data-go="rules"><strong>見かけの悪化</strong> · 中村橋 売上↓×日売上維持</div>
+            <div class="alert-item" data-go="rules"><strong>要確認</strong> · 富士見台 人件費率↓</div>
+            <div class="alert-item" data-go="trials"><strong>実行中の試作</strong> · Instagram / 土曜午前</div>
+          </div>
+
+          <nav class="menu" id="menu">
+            <button type="button" class="menu-btn active" data-view="home">
+              <div class="row">
+                <span class="title">全社・店舗概観</span>
+                <span class="badge ok">二層</span>
+              </div>
+              <p class="desc">経常利益 → 店舗の稼ぐ力（日売上主役）</p>
+            </button>
+            <button type="button" class="menu-btn" data-view="store" data-store="fujimidai">
+              <div class="row">
+                <span class="title">富士見台</span>
+                <span class="badge warn">要確認</span>
+              </div>
+              <p class="desc">人件費率の見かけ改善を深掘り</p>
+            </button>
+            <button type="button" class="menu-btn" data-view="store" data-store="nakamurashi">
+              <div class="row">
+                <span class="title">中村橋</span>
+                <span class="badge rose">見かけの悪化</span>
+              </div>
+              <p class="desc">売上↓でも日売上は維持</p>
+            </button>
+            <button type="button" class="menu-btn" data-view="store" data-store="sakuradai">
+              <div class="row">
+                <span class="title">桜台</span>
+                <span class="badge ok">安定</span>
+              </div>
+              <p class="desc">稼ぐ力指標を確認</p>
+            </button>
+            <button type="button" class="menu-btn" data-view="demographics">
+              <div class="row">
+                <span class="title">客層</span>
+                <span class="badge info">1店舗深掘り</span>
+              </div>
+              <p class="desc">分布＋数ヶ月差。施策との突き合わせ</p>
+            </button>
+            <button type="button" class="menu-btn" data-view="trials">
+              <div class="row">
+                <span class="title">実行中の試作</span>
+                <span class="badge">メモ</span>
+              </div>
+              <p class="desc">判定せず、忘れないための1行メモ</p>
+            </button>
+            <button type="button" class="menu-btn" data-view="rules">
+              <div class="row">
+                <span class="title">基本3ルール</span>
+                <span class="badge warn">プログラム</span>
+              </div>
+              <p class="desc">AI文章ではなく色・フラグで目立たせる</p>
+            </button>
+          </nav>
+        </div>
+      </section>
+
+      <!-- Right: Detail -->
+      <section class="pane detail-pane">
+        <div class="pane-head">
+          <h2>Detail</h2>
+          <span class="hint" id="dataHint">深掘り</span>
+        </div>
+        <div class="pane-body" id="dataPane"></div>
+      </section>
+    </main>
+  </div>
+
+<script>
+const charts = {};
+function killCharts() {
+  Object.keys(charts).forEach((k) => { charts[k].destroy(); delete charts[k]; });
+}
+function makeChart(id, config) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  charts[id] = new Chart(el, config);
+}
+
+let role = "owner";
+let currentView = "home";
+let currentStore = "nakamurashi";
+let trials = [
+  { id: 1, text: "Instagram：30代女性の来店", meta: "6月〜継続中 · 見る数字：客層" },
+  { id: 2, text: "中村橋・土曜午前の受け入れ改善", meta: "7月〜 · 見る数字：日売上" },
+];
+
+const stores = {
+  fujimidai: {
+    name: "富士見台",
+    sales: { v: "¥210万", d: "−3%", dir: "down", hl: "hl-down" },
+    daily: { v: "¥9.5万", d: "+1%", dir: "up", hl: "hl-ok" },
+    hourly: { v: "¥6,420", d: "+¥80", dir: "up", hl: "" },
+    labor: { v: "49.0%", d: "−4.1pt", dir: "up", hl: "hl-warn" },
+    productivity: { v: "¥4.2万", d: "+2%", dir: "up", hl: "" },
+    profit: { v: "¥31万", d: "+¥4万", dir: "up", hl: "" },
+    days: 22,
+    flag: "labor",
+    note: "人件費率が大きく改善に見える月。特殊要因（応援勤務など）の可能性として要確認フラグのみ。AIは断定しない。",
+  },
+  nakamurashi: {
+    name: "中村橋",
+    sales: { v: "¥199万", d: "−12%", dir: "down", hl: "hl-down" },
+    daily: { v: "¥9.0万", d: "±0%", dir: "flat", hl: "hl-ok" },
+    hourly: { v: "¥7,595", d: "+¥834", dir: "up", hl: "hl-ok" },
+    labor: { v: "46.8%", d: "−0.6pt", dir: "up", hl: "" },
+    productivity: { v: "¥4.8万", d: "+1%", dir: "up", hl: "" },
+    profit: { v: "¥41万", d: "+¥8万", dir: "up", hl: "" },
+    days: 22,
+    flag: "apparent",
+    note: "売上合計は下がったが日売上は維持。見かけの悪化。稼ぐ力の低下と短絡しない。",
+  },
+  sakuradai: {
+    name: "桜台",
+    sales: { v: "¥82万", d: "+4%", dir: "up", hl: "" },
+    daily: { v: "¥4.1万", d: "+3%", dir: "up", hl: "" },
+    hourly: { v: "¥5,820", d: "±0", dir: "flat", hl: "" },
+    labor: { v: "52.1%", d: "+0.3pt", dir: "down", hl: "hl-down" },
+    productivity: { v: "¥3.6万", d: "−1%", dir: "down", hl: "" },
+    profit: { v: "¥9万", d: "+¥1万", dir: "up", hl: "" },
+    days: 20,
+    flag: "",
+    note: "大きなルールフラグなし。日売上・時間売上で密度を確認する。",
+  },
+};
+
+const demoData = {
+  fujimidai: { ages: [51,92,68,110,109,106,60,57], female30: [38,41,44,48,52,55] },
+  nakamurashi: { ages: [47,71,37,155,121,105,80,19], female30: [42,45,50,58,66,74] },
+  sakuradai: { ages: [16,16,34,31,35,41,32,27], female30: [12,13,14,15,16,18] },
+};
+const ageLabels = ["キッズ","10代","20代","30代","40代","50代","60代","70代"];
+const months6 = ["2月","3月","4月","5月","6月","7月"];
+
+function dirClass(dir) {
+  return dir === "up" ? "up" : dir === "down" ? "down" : "flat";
+}
+
+function applyRole() {
+  const isOwner = role === "owner";
+  document.querySelectorAll(".owner-only").forEach((el) => el.classList.toggle("hidden", !isOwner));
+  document.querySelectorAll(".manager-only").forEach((el) => el.classList.toggle("hidden", isOwner));
+  document.querySelectorAll(".manager-hidden").forEach((el) => el.classList.toggle("hidden", !isOwner));
+}
+
+function setActiveMenu() {
+  document.querySelectorAll("#menu .menu-btn").forEach((btn) => {
+    const match = btn.dataset.view === currentView &&
+      (!btn.dataset.store || btn.dataset.store === currentStore);
+    btn.classList.toggle("active", match);
+  });
+}
+
+function metricHTML(label, m, extra = "") {
+  return `<div class="metric ${m.hl || ""}"><p class="k">${label}</p><p class="v">${m.v}</p><p class="d ${dirClass(m.dir)}">${m.d}${extra}</p></div>`;
+}
+
+function storeBadge(s) {
+  if (s.flag === "apparent") return `<span class="pill rose">見かけの悪化</span>`;
+  if (s.flag === "labor") return `<span class="pill amber">要確認</span>`;
+  return `<span class="pill teal">安定</span>`;
+}
+
+const views = {
+  home: {
+    hint: "全社・店舗概観 · 二層",
+    render() {
+      return `
+        <p class="section-label">Layer 1 · 全社</p>
+        <h3 class="section-title">会社にいくら残ったか</h3>
+        <p class="section-sub">PLを全部読まない。まず経常利益で答えを掴む。</p>
+
+        <div class="company-card">
+          <div>
+            <p class="k">経常利益（全社）</p>
+            <p class="v">¥148万</p>
+            <p class="d up">前月比 +¥22万（+17%）</p>
+            <p class="note">本業の稼ぐ力は下の店舗、または左メニューの各店から深掘り。</p>
+            <p class="note manager-hidden">店長には役員報酬・交際費のみ非表示。他の抜粋は原則オープン。</p>
+          </div>
+          <div class="flags">
+            <div class="flag rose"><strong>ルール② 中村橋</strong>売上↓ × 日売上維持。見かけの悪化。</div>
+            <div class="flag amber"><strong>ルール③ 富士見台</strong>人件費率↓。要確認フラグ。</div>
+            <div class="flag teal"><strong>ルール①</strong>主要指標の前月比を色で表示中。</div>
+          </div>
+        </div>
+
+        <p class="section-label">Layer 2 · 店舗の稼ぐ力</p>
+        <p class="section-sub" style="margin-bottom:10px">カードを押すと、その店舗のDetailへ。</p>
+        <div class="store-grid" id="homeStores"></div>
+        <div class="chart-wrap">
+          <p class="chart-label">中村橋 · 売上合計 vs 日売上</p>
+          <canvas id="dailyCompareChart"></canvas>
+        </div>
+        <p class="footnote">営業日数は毎日の売上表カウント（裏側）。画面の主役は日売上。客数は出さない。</p>
+      `;
+    },
+    after() {
+      const grid = document.getElementById("homeStores");
+      grid.innerHTML = Object.entries(stores).map(([key, s]) => `
+        <button type="button" class="store-card" data-go-store="${key}">
+          <h3><span>${s.name}</span>${storeBadge(s)}</h3>
+          <div class="metrics">
+            ${metricHTML("売上合計", s.sales)}
+            ${metricHTML("日売上", s.daily)}
+            ${metricHTML("時間売上", s.hourly)}
+            ${metricHTML("人件費率", s.labor)}
+            ${metricHTML("労働生産性", s.productivity)}
+            ${metricHTML("営業利益", s.profit)}
+          </div>
+        </button>
+      `).join("");
+      grid.querySelectorAll("[data-go-store]").forEach((btn) => {
+        btn.addEventListener("click", () => selectView("store", btn.dataset.goStore));
+      });
+
+      makeChart("dailyCompareChart", {
+        type: "bar",
+        data: {
+          labels: ["5月", "6月", "7月"],
+          datasets: [
+            {
+              label: "売上合計（万円）",
+              data: [189, 163, 199],
+              backgroundColor: "rgba(2,132,199,.35)",
+              borderRadius: 8,
+              yAxisID: "y",
+            },
+            {
+              label: "日売上（万円）",
+              data: [9.0, 9.1, 9.0],
+              type: "line",
+              borderColor: "#0d9488",
+              tension: .35,
+              pointRadius: 4,
+              pointBackgroundColor: "#0d9488",
+              yAxisID: "y1",
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { labels: { font: { family: "Noto Sans JP", size: 11 } } } },
+          scales: {
+            y: {
+              position: "left",
+              title: { display: true, text: "売上（万円）", font: { size: 10, family: "Noto Sans JP" } },
+              grid: { color: "rgba(15,23,42,.06)" },
+            },
+            y1: {
+              position: "right", min: 7, max: 11,
+              title: { display: true, text: "日売上（万円）", font: { size: 10, family: "Noto Sans JP" } },
+              grid: { drawOnChartArea: false },
+            },
+            x: { grid: { display: false } }
+          }
+        }
+      });
+    }
+  },
+
+  store: {
+    hint: "店舗の稼ぐ力",
+    render() {
+      const s = stores[currentStore];
+      return `
+        <p class="section-label">店舗深掘り</p>
+        <h3 class="section-title">${s.name}</h3>
+        <p class="section-sub">${s.note}</p>
+
+        <div class="grid-2" style="margin-bottom:12px; grid-template-columns:repeat(3,1fr)">
+          <div class="card ${s.sales.hl}"><p class="k">売上合計</p><p class="v">${s.sales.v}</p><p class="d ${dirClass(s.sales.dir)}">${s.sales.d}</p></div>
+          <div class="card ${s.daily.hl}"><p class="k">日売上</p><p class="v">${s.daily.v}</p><p class="d ${dirClass(s.daily.dir)}">${s.daily.d}</p></div>
+          <div class="card ${s.hourly.hl}"><p class="k">時間売上</p><p class="v">${s.hourly.v}</p><p class="d ${dirClass(s.hourly.dir)}">${s.hourly.d}</p></div>
+          <div class="card ${s.labor.hl}"><p class="k">人件費率</p><p class="v">${s.labor.v}</p><p class="d ${dirClass(s.labor.dir)}">${s.labor.d}</p></div>
+          <div class="card"><p class="k">労働生産性</p><p class="v">${s.productivity.v}</p><p class="d ${dirClass(s.productivity.dir)}">${s.productivity.d}</p></div>
+          <div class="card"><p class="k">営業利益</p><p class="v">${s.profit.v}</p><p class="d ${dirClass(s.profit.dir)}">${s.profit.d}</p></div>
+        </div>
+
+        ${s.flag === "apparent" ? `<div class="flag rose" style="margin-bottom:12px"><strong>ルール② 見かけの悪化</strong>売上は下がったが日売上は維持。営業日数（裏側 ${s.days}日）を踏まえて読む。</div>` : ""}
+        ${s.flag === "labor" ? `<div class="flag amber" style="margin-bottom:12px"><strong>ルール③ 要確認</strong>人件費率の改善は特殊要因の可能性。断定はしない。</div>` : ""}
+
+        <div class="chart-wrap">
+          <p class="chart-label">売上合計と日売上の推移</p>
+          <canvas id="storeChart"></canvas>
+        </div>
+        <p class="footnote">客層を見る → 左メニュー「客層」。実行中の試作と並べて確認。</p>
+      `;
+    },
+    after() {
+      const series = {
+        fujimidai: { sales: [198, 190, 210], daily: [9.0, 9.4, 9.5] },
+        nakamurashi: { sales: [189, 163, 199], daily: [9.0, 9.1, 9.0] },
+        sakuradai: { sales: [72, 70, 82], daily: [3.8, 4.0, 4.1] },
+      }[currentStore];
+      makeChart("storeChart", {
+        type: "bar",
+        data: {
+          labels: ["5月", "6月", "7月"],
+          datasets: [
+            {
+              label: "売上合計（万円）",
+              data: series.sales,
+              backgroundColor: "rgba(2,132,199,.35)",
+              borderRadius: 8,
+              yAxisID: "y",
+            },
+            {
+              label: "日売上（万円）",
+              data: series.daily,
+              type: "line",
+              borderColor: "#0d9488",
+              tension: .35,
+              pointRadius: 4,
+              pointBackgroundColor: "#0d9488",
+              yAxisID: "y1",
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { labels: { font: { family: "Noto Sans JP", size: 11 } } } },
+          scales: {
+            y: { position: "left", grid: { color: "rgba(15,23,42,.06)" } },
+            y1: { position: "right", grid: { drawOnChartArea: false } },
+            x: { grid: { display: false } }
+          }
+        }
+      });
+    }
+  },
+
+  demographics: {
+    hint: "客層 · 1店舗深掘り",
+    render() {
+      const s = stores[currentStore];
+      return `
+        <p class="section-label">客層</p>
+        <h3 class="section-title">${s.name}の客層</h3>
+        <p class="section-sub">施策効果の判別用。1店舗を深く見る（分布＋数ヶ月差）。店長も全店を深く見られる。</p>
+
+        <div class="demo-controls">
+          <select id="demoStoreSelect">
+            <option value="fujimidai">富士見台</option>
+            <option value="nakamurashi">中村橋</option>
+            <option value="sakuradai">桜台</option>
+          </select>
+          <span class="pill teal">実行中の試作と突き合わせ</span>
+        </div>
+
+        <div class="grid-2">
+          <div class="chart-wrap" style="margin:0">
+            <p class="chart-label">当月の年代分布</p>
+            <canvas id="ageChart"></canvas>
+          </div>
+          <div class="chart-wrap" style="margin:0">
+            <p class="chart-label">30代女性 · 6ヶ月推移</p>
+            <canvas id="trendChart"></canvas>
+          </div>
+        </div>
+        <p class="footnote">AI判定はしない。試作メモ「Instagram：30代女性」がある月は、この推移を毎回確認する想定。</p>
+      `;
+    },
+    after() {
+      const select = document.getElementById("demoStoreSelect");
+      select.value = currentStore;
+      select.addEventListener("change", () => {
+        currentStore = select.value;
+        render();
+      });
+      const d = demoData[currentStore];
+      makeChart("ageChart", {
+        type: "bar",
+        data: {
+          labels: ageLabels,
+          datasets: [{
+            data: d.ages,
+            backgroundColor: d.ages.map((_, i) => i === 3 ? "#0d9488" : "rgba(13,148,136,.28)"),
+            borderRadius: 8,
+            maxBarThickness: 36,
+          }]
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { display: false }, ticks: { font: { family: "Noto Sans JP", size: 11 } } },
+            y: { grid: { color: "rgba(15,23,42,.06)" } }
+          }
+        }
+      });
+      makeChart("trendChart", {
+        type: "line",
+        data: {
+          labels: months6,
+          datasets: [{
+            data: d.female30,
+            borderColor: "#0284c7",
+            backgroundColor: "rgba(2,132,199,.12)",
+            fill: true,
+            tension: .35,
+            pointRadius: 4,
+            pointBackgroundColor: "#0284c7",
+          }]
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { display: false } },
+            y: { grid: { color: "rgba(15,23,42,.06)" }, ticks: { callback: (v) => v + "人" } }
+          }
+        }
+      });
+    }
+  },
+
+  trials: {
+    hint: "実行中の試作 · メモ",
+    render() {
+      return `
+        <p class="section-label">実行中の試作</p>
+        <h3 class="section-title">忘れ防止メモ</h3>
+        <p class="section-sub">数字を見るとき「今なにを試しているか」を並べる。効果の自動判定はしない。</p>
+        <div class="trials" id="trials"></div>
+        <div class="trial-form owner-only">
+          <input id="trialInput" type="text" placeholder="例：Instagram / 30代女性" maxlength="60">
+          <button type="button" class="btn primary" id="trialAdd">追加</button>
+        </div>
+        <p class="footnote owner-only">追加・終了は経営者のみ。店長は閲覧できます。</p>
+        <p class="footnote manager-only hidden">閲覧のみ（編集は経営者）</p>
+      `;
+    },
+    after() {
+      const el = document.getElementById("trials");
+      el.innerHTML = trials.map((t) => `
+        <div class="trial">
+          <div>
+            ${t.text}
+            <button type="button" class="btn ghost tiny owner-only" data-end="${t.id}">終了</button>
+          </div>
+          <div class="meta">${t.meta}</div>
+        </div>
+      `).join("") || `<p class="footnote">実行中の試作はありません</p>`;
+
+      el.querySelectorAll("[data-end]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          trials = trials.filter((t) => String(t.id) !== btn.dataset.end);
+          render();
+        });
+      });
+      const add = document.getElementById("trialAdd");
+      if (add) {
+        add.addEventListener("click", () => {
+          const input = document.getElementById("trialInput");
+          const text = input.value.trim();
+          if (!text) return;
+          trials.unshift({ id: Date.now(), text, meta: "いま追加 · 見る数字：未設定" });
+          render();
+        });
+      }
+    }
+  },
+
+  rules: {
+    hint: "基本3ルール · プログラム",
+    render() {
+      return `
+        <p class="section-label">注意喚起</p>
+        <h3 class="section-title">基本3ルール</h3>
+        <p class="section-sub">AIの考察文ではなく、条件で色・フラグを出す。必要なら後から増やす。</p>
+
+        <div class="flag teal" style="margin-bottom:10px">
+          <strong>① 主要指標の前月比ハイライト</strong>
+          一定以上動いた指標を色付けする（閾値は実装時に調整）。
+        </div>
+        <div class="flag rose" style="margin-bottom:10px">
+          <strong>② 見かけの悪化</strong>
+          売上↓ かつ 日売上→／↑ →「見かけの悪化」。例：中村橋。
+        </div>
+        <div class="flag amber" style="margin-bottom:10px">
+          <strong>③ 人件費率↓は要確認</strong>
+          改善に見えても特殊要因の可能性。フラグのみ。例：富士見台。
+        </div>
+
+        <div class="legend">
+          チャットなし / AI文章なし / 社員ストーリーは第2段階。<br>
+          今の本体は「自動で揃える → 見やすく並べる → ルールで目立たせる」。
+        </div>
+      `;
+    },
+    after() {}
+  }
+};
+
+function viewTitle() {
+  if (currentView === "store") return stores[currentStore].name;
+  const titles = {
+    home: "全社・店舗概観",
+    demographics: "客層",
+    trials: "実行中の試作",
+    rules: "基本3ルール",
+  };
+  return titles[currentView] || views[currentView].hint;
+}
+
+function isMobileNav() {
+  return window.matchMedia("(max-width: 960px)").matches;
+}
+
+function setMenuOpen(open) {
+  document.body.classList.toggle("menu-open", open);
+  const toggle = document.getElementById("menuToggle");
+  const pane = document.getElementById("menuPane");
+  toggle.setAttribute("aria-expanded", String(open));
+  toggle.setAttribute("aria-label", open ? "メニューを閉じる" : "メニューを開く");
+  const hide = isMobileNav() && !open;
+  pane.setAttribute("aria-hidden", String(hide));
+  pane.toggleAttribute("inert", hide);
+}
+
+function closeMenu() {
+  setMenuOpen(false);
+}
+
+function selectView(view, store) {
+  currentView = view;
+  if (store) currentStore = store;
+  if (view === "demographics" && !store) {
+    /* keep currentStore */
+  }
+  render();
+  if (isMobileNav()) closeMenu();
+}
+
+function render() {
+  killCharts();
+  const view = views[currentView];
+  const hint = currentView === "store"
+    ? `店舗の稼ぐ力 · ${stores[currentStore].name}`
+    : view.hint;
+  document.getElementById("dataHint").textContent = hint;
+  document.getElementById("currentViewTitle").textContent = viewTitle();
+  document.getElementById("dataPane").innerHTML = view.render();
+  setActiveMenu();
+  view.after();
+  applyRole();
+}
+
+document.getElementById("menuToggle").addEventListener("click", () => {
+  setMenuOpen(!document.body.classList.contains("menu-open"));
+});
+document.getElementById("menuClose").addEventListener("click", closeMenu);
+document.getElementById("menuBackdrop").addEventListener("click", closeMenu);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeMenu();
+});
+window.matchMedia("(max-width: 960px)").addEventListener("change", (e) => {
+  if (!e.matches) closeMenu();
+  document.getElementById("menuPane").setAttribute("aria-hidden", String(e.matches && !document.body.classList.contains("menu-open")));
+});
+
+document.getElementById("menu").addEventListener("click", (e) => {
+  const btn = e.target.closest(".menu-btn");
+  if (!btn) return;
+  selectView(btn.dataset.view, btn.dataset.store);
+});
+
+document.querySelector(".alerts").addEventListener("click", (e) => {
+  const item = e.target.closest("[data-go]");
+  if (!item) return;
+  selectView(item.dataset.go);
+});
+
+document.getElementById("roleSeg").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-role]");
+  if (!btn) return;
+  role = btn.dataset.role;
+  document.querySelectorAll("#roleSeg button").forEach((b) => b.classList.toggle("active", b === btn));
+  applyRole();
+});
+
+setMenuOpen(false);
+render();
+</script>
+</body>
+</html>

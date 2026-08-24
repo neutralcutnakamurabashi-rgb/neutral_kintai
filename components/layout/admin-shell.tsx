@@ -11,6 +11,7 @@ import {
   FileSpreadsheet,
   History,
   LayoutDashboard,
+  LineChart,
   LogOut,
   Menu,
   Palmtree,
@@ -35,6 +36,12 @@ const navItems = [
   { href: "/admin/daily", label: "日次勤怠", icon: CalendarDays },
   { href: "/admin/monthly", label: "月次勤怠", icon: BarChart3 },
   { href: "/admin/sales", label: "売上管理", icon: TrendingUp },
+  {
+    href: "/admin/report",
+    label: "経営レポート",
+    icon: LineChart,
+    newTab: true,
+  },
   { href: "/admin/pl", label: "PL用出力", icon: FileSpreadsheet },
   { href: "/admin/corrections", label: "修正申請", icon: ClipboardCheck },
   { href: "/admin/employees", label: "従業員", icon: Users },
@@ -120,6 +127,8 @@ export function AdminShell({
               <Link
                 key={item.href}
                 href={item.href}
+                target={"newTab" in item && item.newTab ? "_blank" : undefined}
+                rel={"newTab" in item && item.newTab ? "noreferrer" : undefined}
                 className={cn(
                   "flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm transition-colors",
                   active

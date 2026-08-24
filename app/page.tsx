@@ -62,6 +62,13 @@ const screens = [
     tag: "オーナー",
   },
   {
+    href: "/admin/report",
+    title: "経営レポート",
+    description: "ビジネスレポート（別タブで開く）",
+    icon: LayoutDashboard,
+    tag: "店長・オーナー",
+  },
+  {
     href: "/admin/pl",
     title: "PL用店舗別出力",
     description: "従業員×店舗の稼働時間・移動時間",
@@ -116,7 +123,12 @@ export default async function HomePage() {
           {screens.map((screen) => {
             const Icon = screen.icon;
             return (
-              <Link key={screen.href} href={screen.href}>
+              <Link
+                key={screen.href}
+                href={screen.href}
+                target={screen.href === "/admin/report" ? "_blank" : undefined}
+                rel={screen.href === "/admin/report" ? "noreferrer" : undefined}
+              >
                 <Card className="transition-shadow hover:shadow-md">
                   <CardHeader className="flex-row items-center gap-4 space-y-0">
                     <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
