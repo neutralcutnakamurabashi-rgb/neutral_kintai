@@ -64,7 +64,7 @@ const screens = [
   {
     href: "/admin/report",
     title: "経営レポート",
-    description: "ビジネスレポート（別タブで開く）",
+    description: "損益・店舗概観（別タブ・実データ）",
     icon: LayoutDashboard,
     tag: "店長・オーナー",
   },

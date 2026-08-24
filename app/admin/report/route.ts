@@ -5,6 +5,8 @@ import { NextResponse } from "next/server";
 
 import { requireAdminSession } from "@/lib/admin/context";
 
+/** salon-report がシートから生成した経営ダッシュボード（現状は2026年7月スナップショット） */
+
 export async function GET() {
   await requireAdminSession();
 
