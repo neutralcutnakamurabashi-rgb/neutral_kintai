@@ -1,26 +1,36 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
-
 import { NextResponse } from "next/server";
 
 import { requireAdminSession } from "@/lib/admin/context";
+import {
+  getFallbackDashboardHtml,
+  getLiveDashboardHtml,
+} from "@/lib/report/build-report";
 
-/** salon-report がシートから生成した経営ダッシュボード（現状は2026年7月スナップショット） */
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
-export async function GET() {
+export async function GET(request: Request) {
   await requireAdminSession();
 
-  const filePath = path.join(
-    process.cwd(),
-    "content",
-    "neutral-dashboard.html",
-  );
-  const html = await readFile(filePath, "utf-8");
+  const refresh = new URL(request.url).searchParams.get("refresh") === "1";
 
-  return new NextResponse(html, {
-    headers: {
-      "Content-Type": "text/html; charset=utf-8",
-      "Cache-Control": "private, no-store",
-    },
-  });
+  try {
+    const html = await getLiveDashboardHtml(refresh);
+    return new NextResponse(html, {
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "private, no-store",
+      },
+    });
+  } catch (error) {
+    console.error("経営レポートの最新取得に失敗したため、保存済み画面を出します", error);
+    const html = await getFallbackDashboardHtml();
+    return new NextResponse(html, {
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "private, no-store",
+        "X-Report-Fallback": "1",
+      },
+    });
+  }
 }
