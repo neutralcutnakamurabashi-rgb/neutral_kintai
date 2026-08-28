@@ -61,6 +61,16 @@ const employees = [
     pin: "5678",
   },
   {
+    id: "yoshinouchi",
+    name: "吉野内",
+    fullName: "吉野内",
+    role: UserRole.EMPLOYEE,
+    employmentType: EmploymentType.HOURLY,
+    homeStoreId: "fujimidai",
+    gasSheetName: "吉野内",
+    pin: "1234",
+  },
+  {
     id: "iseki",
     name: "伊関",
     fullName: "伊関 誠",
