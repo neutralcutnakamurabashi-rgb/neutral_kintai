@@ -12,13 +12,13 @@ export function MonthlySpreadsheetForm({
   monthlyCloseId,
   periodLabel,
   currentSpreadsheetId,
-  isOwner,
+  canEdit,
   serviceAccountEmail,
 }: {
   monthlyCloseId: string;
   periodLabel: string;
   currentSpreadsheetId: string | null;
-  isOwner: boolean;
+  canEdit: boolean;
   serviceAccountEmail: string | null;
 }) {
   const router = useRouter();
@@ -28,7 +28,7 @@ export function MonthlySpreadsheetForm({
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  if (!isOwner) return null;
+  if (!canEdit) return null;
 
   async function handleSave(event: React.FormEvent) {
     event.preventDefault();

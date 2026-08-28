@@ -1,6 +1,7 @@
 import type { SessionUser } from "@/lib/auth/types";
 import type { ClosingPeriod } from "@/lib/admin/context";
 import { getClosingPeriod } from "@/lib/admin/context";
+import { hasAdminPermission, permissionDenied } from "@/lib/auth/permissions";
 import {
   aggregateEmployeeMonths,
   aggregateStoreSummaries,
@@ -47,8 +48,8 @@ async function getOpenPeriod(): Promise<ClosingPeriod & { id: string }> {
 export async function closeMonthlyPeriod(
   reviewer: SessionUser,
 ): Promise<CloseMonthlyResult> {
-  if (reviewer.role !== "OWNER") {
-    return { ok: false, error: "月次確定はオーナーのみ実行できます", status: 403 };
+  if (!(await hasAdminPermission(reviewer, "MONTHLY_CLOSE"))) {
+    return permissionDenied("月次確定");
   }
 
   let period: ClosingPeriod & { id: string };

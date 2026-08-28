@@ -64,6 +64,12 @@ enum SalesRecordSource {
   ADMIN
 }
 
+enum AdminPermissionKey {
+  MONTHLY_CLOSE
+  GAS_SPREADSHEET
+  GAS_RESYNC
+}
+
 enum BloodType {
   A
   B
@@ -181,8 +187,24 @@ model User {
   reviewedCorrections Correction[]   @relation("CorrectionReviewer")
   closedMonths        MonthlyClose[] @relation("MonthlyCloseCloser")
   auditLogs           AuditLog[]
+  permissionOverrides UserPermissionOverride[]
 
   @@map("users")
+}
+
+/// 店長の追加権限。行が無い項目は店長デフォルトON。オーナーは常に許可。
+model UserPermissionOverride {
+  id        String             @id @default(cuid())
+  userId    String             @map("user_id")
+  key       AdminPermissionKey
+  enabled   Boolean
+  createdAt DateTime           @default(now()) @map("created_at")
+  updatedAt DateTime           @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
+  @@map("user_permission_overrides")
 }
 
 /// 生の打刻イベント（監査用の正本）

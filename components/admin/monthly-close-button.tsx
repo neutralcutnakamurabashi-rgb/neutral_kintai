@@ -51,7 +51,7 @@ function buildFeedback(data: {
 
 export function MonthlyCloseButton({
   disabled,
-  isOwner,
+  canClose,
   periodLabel,
   periodStart,
   periodEnd,
@@ -60,7 +60,7 @@ export function MonthlyCloseButton({
   unclosedSessionCount,
 }: {
   disabled: boolean;
-  isOwner: boolean;
+  canClose: boolean;
   periodLabel: string;
   periodStart: string;
   periodEnd: string;
@@ -127,10 +127,10 @@ export function MonthlyCloseButton({
     }
   }
 
-  if (!isOwner) {
+  if (!canClose) {
     return (
       <Button size="sm" disabled>
-        確定（オーナーのみ）
+        確定（権限がありません）
       </Button>
     );
   }

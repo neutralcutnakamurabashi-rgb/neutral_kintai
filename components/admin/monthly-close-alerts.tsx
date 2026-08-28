@@ -7,14 +7,14 @@ export function MonthlyCloseAlerts({
   pendingCorrections,
   pendingCorrectionsGlobal,
   unclosedSessions,
-  isOwner,
+  canClose,
   hasSpreadsheetUrl,
   periodOpen,
 }: {
   pendingCorrections: number;
   pendingCorrectionsGlobal: number;
   unclosedSessions: UnclosedSessionRow[];
-  isOwner: boolean;
+  canClose: boolean;
   hasSpreadsheetUrl: boolean;
   periodOpen: boolean;
 }) {
@@ -29,7 +29,7 @@ export function MonthlyCloseAlerts({
     actionLabel?: string;
   }> = [];
 
-  if (isOwner && pendingCorrectionsGlobal > 0) {
+  if (canClose && pendingCorrectionsGlobal > 0) {
     alerts.push({
       key: "pending-global",
       tone: "destructive",
@@ -37,7 +37,7 @@ export function MonthlyCloseAlerts({
       body: "月次確定の前に、すべての修正申請を承認または却下してください。",
       href: "/admin/corrections",
     });
-  } else if (!isOwner && pendingCorrections > 0) {
+  } else if (!canClose && pendingCorrections > 0) {
     alerts.push({
       key: "pending-store",
       tone: "warning",
@@ -61,7 +61,7 @@ export function MonthlyCloseAlerts({
     });
   }
 
-  if (isOwner && !hasSpreadsheetUrl) {
+  if (canClose && !hasSpreadsheetUrl) {
     alerts.push({
       key: "no-sheet",
       tone: "warning",

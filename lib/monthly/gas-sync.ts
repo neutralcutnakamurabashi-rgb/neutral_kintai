@@ -1,5 +1,6 @@
 import type { SessionUser } from "@/lib/auth/types";
 import type { ClosingPeriod } from "@/lib/admin/context";
+import { hasAdminPermission, permissionDenied } from "@/lib/auth/permissions";
 import { buildEmployeeGasRows } from "@/lib/monthly/gas-rows";
 import {
   evaluateGasExport,
@@ -54,8 +55,8 @@ export async function resyncGasForClosedPeriod(
   reviewer: SessionUser,
   monthlyCloseId?: string,
 ): Promise<GasSyncResult> {
-  if (reviewer.role !== "OWNER") {
-    return { ok: false, error: "GAS連携はオーナーのみ実行できます", status: 403 };
+  if (!(await hasAdminPermission(reviewer, "GAS_RESYNC"))) {
+    return permissionDenied("GAS連携");
   }
 
   if (!hasSheetsCredentials()) {

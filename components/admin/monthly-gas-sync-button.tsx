@@ -11,13 +11,13 @@ export function MonthlyGasSyncButton({
   periodStart,
   periodEnd,
   monthlyCloseId,
-  isOwner,
+  canResync,
 }: {
   periodLabel: string;
   periodStart: string;
   periodEnd: string;
   monthlyCloseId: string;
-  isOwner: boolean;
+  canResync: boolean;
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -26,7 +26,7 @@ export function MonthlyGasSyncButton({
     message: string;
   } | null>(null);
 
-  if (!isOwner) return null;
+  if (!canResync) return null;
 
   async function handleSync() {
     if (

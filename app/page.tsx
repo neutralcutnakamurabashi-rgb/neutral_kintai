@@ -59,6 +59,13 @@ const screens = [
     title: "月次勤怠・確定",
     description: "21日〜20日締め → GAS連携",
     icon: LayoutDashboard,
+    tag: "店長・オーナー",
+  },
+  {
+    href: "/admin/permissions",
+    title: "権限設定",
+    description: "店長の月次確定・給与シート連携の切り替え",
+    icon: LayoutDashboard,
     tag: "オーナー",
   },
   {

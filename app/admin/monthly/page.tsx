@@ -22,6 +22,7 @@ import { MonthlySpreadsheetForm } from "@/components/admin/monthly-spreadsheet-f
 import { MonthlySummariesTable } from "@/components/admin/monthly-summaries-table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getServiceAccountEmail } from "@/lib/sheets/client";
+import { getAdminPermissions } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/prisma";
 import { formatJstDateKey } from "@/lib/time/dates";
 
@@ -29,7 +30,7 @@ export default async function MonthlyPage() {
   const session = await requireAdminSession();
   const period = await getClosingPeriod();
   const serviceAccountEmail = getServiceAccountEmail();
-  const [summaries, dailyByEmployee, stores, pendingCorrections, pendingCorrectionsGlobal, unclosedSessions, unclosedSessionCountGlobal] =
+  const [summaries, dailyByEmployee, stores, pendingCorrections, pendingCorrectionsGlobal, unclosedSessions, unclosedSessionCountGlobal, permissions] =
     await Promise.all([
       getMonthlySummaries(session),
       getMonthlyDailyRecordsByEmployee(session),
@@ -38,6 +39,7 @@ export default async function MonthlyPage() {
       getGlobalPendingCorrectionCount(),
       getUnclosedSessions(session),
       getGlobalUnclosedSessionCount(),
+      getAdminPermissions(session),
     ]);
   const hasSpreadsheetUrl = !!period.gasSpreadsheetId;
   const lastClosedPeriod = await prisma.monthlyClose.findFirst({
@@ -61,7 +63,7 @@ export default async function MonthlyPage() {
         <div className="flex flex-col items-end gap-2 sm:flex-row sm:items-start sm:gap-3">
           <MonthlyCloseButton
             disabled={period.status === "closed" || !period.id}
-            isOwner={session.role === "OWNER"}
+            canClose={permissions.MONTHLY_CLOSE}
             periodLabel={period.label}
             periodStart={period.start}
             periodEnd={period.end}
@@ -75,7 +77,7 @@ export default async function MonthlyPage() {
               periodStart={formatJstDateKey(lastClosedPeriod.startDate)}
               periodEnd={formatJstDateKey(lastClosedPeriod.endDate)}
               monthlyCloseId={lastClosedPeriod.id}
-              isOwner={session.role === "OWNER"}
+              canResync={permissions.GAS_RESYNC}
             />
           )}
         </div>
@@ -96,7 +98,7 @@ export default async function MonthlyPage() {
           pendingCorrections={pendingCorrections}
           pendingCorrectionsGlobal={pendingCorrectionsGlobal}
           unclosedSessions={unclosedSessions}
-          isOwner={session.role === "OWNER"}
+          canClose={permissions.MONTHLY_CLOSE}
           hasSpreadsheetUrl={hasSpreadsheetUrl}
           periodOpen={period.status === "open"}
         />
@@ -108,18 +110,18 @@ export default async function MonthlyPage() {
           <CardContent className="space-y-2 text-sm text-muted-foreground">
             <p>1. 給与ファイルをコピー → サービスアカウントに編集者共有 → URL を貼り付けて保存</p>
             <p>2. 店長が申請漏れ・打刻ミスを確定前に対応</p>
-            <p>3. オーナーが内容を確認 → 確定ボタン</p>
+            <p>3. 店長またはオーナーが内容を確認 → 確定ボタン</p>
             <p>4. Google スプレッドシート（GAS給与）へ自動書き込み</p>
           </CardContent>
         </Card>
 
-        {period.id && period.status === "open" && (
+        {period.id && period.status === "open" && permissions.GAS_SPREADSHEET && (
           <SectionBlock title="今月の給与シート">
             <MonthlySpreadsheetForm
               monthlyCloseId={period.id}
               periodLabel={period.label}
               currentSpreadsheetId={period.gasSpreadsheetId}
-              isOwner={session.role === "OWNER"}
+              canEdit={permissions.GAS_SPREADSHEET}
               serviceAccountEmail={serviceAccountEmail}
             />
           </SectionBlock>
@@ -127,13 +129,14 @@ export default async function MonthlyPage() {
 
         {lastClosedPeriod &&
           lastClosedPeriod.id !== period.id &&
-          !lastClosedPeriod.gasSpreadsheetId && (
+          !lastClosedPeriod.gasSpreadsheetId &&
+          permissions.GAS_SPREADSHEET && (
             <SectionBlock title={`${lastClosedPeriod.periodLabel} の給与シート（再連携用）`}>
               <MonthlySpreadsheetForm
                 monthlyCloseId={lastClosedPeriod.id}
                 periodLabel={lastClosedPeriod.periodLabel}
                 currentSpreadsheetId={lastClosedPeriod.gasSpreadsheetId}
-                isOwner={session.role === "OWNER"}
+                canEdit={permissions.GAS_SPREADSHEET}
                 serviceAccountEmail={serviceAccountEmail}
               />
             </SectionBlock>

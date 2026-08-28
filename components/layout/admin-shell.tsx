@@ -15,6 +15,7 @@ import {
   LogOut,
   Menu,
   Palmtree,
+  SlidersHorizontal,
   TrendingUp,
   Users,
   X,
@@ -26,6 +27,7 @@ import { Separator } from "@/components/ui/separator";
 
 type AdminUser = {
   displayName: string;
+  role: "EMPLOYEE" | "MANAGER" | "OWNER";
   roleLabel: string;
   email: string;
   storeId: string | null;
@@ -45,6 +47,12 @@ const navItems = [
   { href: "/admin/pl", label: "PL用出力", icon: FileSpreadsheet },
   { href: "/admin/corrections", label: "修正申請", icon: ClipboardCheck },
   { href: "/admin/employees", label: "従業員", icon: Users },
+  {
+    href: "/admin/permissions",
+    label: "権限",
+    icon: SlidersHorizontal,
+    ownerOnly: true,
+  },
   { href: "/admin/paid-leave", label: "有給管理", icon: Palmtree },
   { href: "/admin/stores", label: "店舗", icon: Building2 },
   { href: "/admin/audit", label: "監査ログ", icon: History },
@@ -118,7 +126,13 @@ export function AdminShell({
           </button>
         </div>
         <nav className="flex-1 space-y-0.5 p-2">
-          {navItems.map((item) => {
+          {navItems
+            .filter(
+              (item) =>
+                !("ownerOnly" in item && item.ownerOnly) ||
+                user?.role === "OWNER",
+            )
+            .map((item) => {
             const active =
               pathname === item.href ||
               (item.href !== "/admin" && pathname.startsWith(item.href));
