@@ -20,7 +20,7 @@ import {
 } from "@/components/layout/admin-shell";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { buildPlStoreTotals, roundPlHours, sumPlRows } from "@/lib/pl/summary";
+import { buildPlStoreTotals, regularPlHours, sumPlRows } from "@/lib/pl/summary";
 import { getCalendarMonthRange, shiftMonthKey } from "@/lib/monthly/period";
 import { cn } from "@/lib/utils";
 
@@ -104,7 +104,7 @@ export default async function PlPage({
   return (
     <AdminShell
       title="PL用店舗別出力"
-      description="人件費配分用 — 店舗稼働・残業・移動時間"
+      description="人件費配分用 — 時間内・時間外・総労働時間・移動時間"
       periodLabel={periodLabel}
       actions={
         <PlExportButton rows={plSummaries} periodLabel={periodLabel} />
@@ -216,32 +216,32 @@ export default async function PlPage({
 
         <SectionBlock title="店舗別合計">
           <DataTable
-            headers={["店舗", "稼働時間", "残業時間", "移動時間", "合計"]}
+            headers={["店舗", "時間内", "時間外", "総労働時間", "移動時間"]}
             rows={
               storeTotals.length > 0
                 ? [
                     ...storeTotals.map((item) => [
                       item.storeName,
-                      `${item.workHours}h`,
+                      `${item.regularHours}h`,
                       `${item.overtimeHours}h`,
+                      `${item.workHours}h`,
                       `${item.moveHours}h`,
-                      `${item.totalHours}h`,
                     ]),
                     [
                       <span key="grand" className="font-semibold">
                         全店舗合計
                       </span>,
-                      <span key="grand-work" className="font-semibold tabular-nums">
-                        {grandTotal.workHours}h
+                      <span key="grand-regular" className="font-semibold tabular-nums">
+                        {grandTotal.regularHours}h
                       </span>,
                       <span key="grand-overtime" className="font-semibold tabular-nums">
                         {grandTotal.overtimeHours}h
                       </span>,
+                      <span key="grand-work" className="font-semibold tabular-nums">
+                        {grandTotal.workHours}h
+                      </span>,
                       <span key="grand-move" className="font-semibold tabular-nums">
                         {grandTotal.moveHours}h
-                      </span>,
-                      <span key="grand-total" className="font-semibold tabular-nums">
-                        {grandTotal.totalHours}h
                       </span>,
                     ],
                   ]
@@ -252,16 +252,16 @@ export default async function PlPage({
 
         <SectionBlock title="全データ一覧">
           <DataTable
-            headers={["従業員", "店舗", "稼働時間", "残業時間", "移動時間", "合計"]}
+            headers={["従業員", "店舗", "時間内", "時間外", "総労働時間", "移動時間"]}
             rows={
               plSummaries.length > 0
                 ? plSummaries.map((row) => [
                     row.employeeName,
                     row.storeName,
-                    `${row.workHours}h`,
+                    `${regularPlHours(row.workHours, row.overtimeHours)}h`,
                     `${row.overtimeHours}h`,
+                    `${row.workHours}h`,
                     `${row.moveHours}h`,
-                    `${roundPlHours(row.workHours + row.moveHours)}h`,
                   ])
                 : [["（データなし）", "—", "—", "—", "—", "—"]]
             }
@@ -271,26 +271,26 @@ export default async function PlPage({
         {byStore.map(({ store, rows, totals }) => (
           <SectionBlock key={store.id} title={store.name}>
             <DataTable
-              headers={["従業員", "稼働", "残業", "移動", "合計"]}
+              headers={["従業員", "時間内", "時間外", "総労働時間", "移動時間"]}
               rows={
                 rows.length > 0
                   ? [
                       ...rows.map((row) => [
                         row.employeeName,
-                        `${row.workHours}h`,
+                        `${regularPlHours(row.workHours, row.overtimeHours)}h`,
                         `${row.overtimeHours}h`,
+                        `${row.workHours}h`,
                         `${row.moveHours}h`,
-                        `${roundPlHours(row.workHours + row.moveHours)}h`,
                       ]),
                       [
                         <span key={`${store.id}-total`} className="font-semibold">
                           店舗合計
                         </span>,
                         <span
-                          key={`${store.id}-work`}
+                          key={`${store.id}-regular`}
                           className="font-semibold tabular-nums"
                         >
-                          {totals.workHours}h
+                          {totals.regularHours}h
                         </span>,
                         <span
                           key={`${store.id}-overtime`}
@@ -299,16 +299,16 @@ export default async function PlPage({
                           {totals.overtimeHours}h
                         </span>,
                         <span
+                          key={`${store.id}-work`}
+                          className="font-semibold tabular-nums"
+                        >
+                          {totals.workHours}h
+                        </span>,
+                        <span
                           key={`${store.id}-move`}
                           className="font-semibold tabular-nums"
                         >
                           {totals.moveHours}h
-                        </span>,
-                        <span
-                          key={`${store.id}-sum`}
-                          className="font-semibold tabular-nums"
-                        >
-                          {totals.totalHours}h
                         </span>,
                       ],
                     ]
