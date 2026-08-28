@@ -19,6 +19,13 @@ export type EmployeeInput = {
   role: "employee" | "manager" | "owner";
   employmentType: "hourly" | "monthly";
   hourlyRate?: number | null;
+  monthlySalary?: number | null;
+  overtimeRate?: number | null;
+  healthInsuranceYen?: number;
+  pensionInsuranceYen?: number;
+  employmentInsuranceEnrolled?: boolean;
+  residentTaxYen?: number;
+  dependents?: number;
   homeStoreId: string;
   gasSheetName?: string | null;
   salesSpreadsheetId?: string | null;
@@ -39,6 +46,31 @@ function toUserRole(role: EmployeeInput["role"]): UserRole {
 
 function toEmploymentType(type: EmployeeInput["employmentType"]): EmploymentType {
   return type === "hourly" ? "HOURLY" : "MONTHLY";
+}
+
+function optionalYen(value: number | null | undefined): number | null {
+  if (value === undefined || value === null) return null;
+  if (!Number.isFinite(value)) return null;
+  return Math.trunc(value);
+}
+
+function yenOrZero(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value)) return 0;
+  return Math.max(0, Math.trunc(value));
+}
+
+function payrollFieldsFromInput(input: EmployeeInput) {
+  return {
+    hourlyRate: input.employmentType === "hourly" ? (input.hourlyRate ?? null) : null,
+    monthlySalary:
+      input.employmentType === "monthly" ? (input.monthlySalary ?? null) : null,
+    overtimeRate: optionalYen(input.overtimeRate),
+    healthInsuranceYen: yenOrZero(input.healthInsuranceYen),
+    pensionInsuranceYen: yenOrZero(input.pensionInsuranceYen),
+    employmentInsuranceEnrolled: Boolean(input.employmentInsuranceEnrolled),
+    residentTaxYen: yenOrZero(input.residentTaxYen),
+    dependents: Math.max(0, Math.trunc(input.dependents ?? 0)),
+  };
 }
 
 function validatePin(pin: string | undefined, required: boolean): string | null {
@@ -80,8 +112,7 @@ export async function createEmployee(
           pinHash,
           role,
           employmentType: toEmploymentType(input.employmentType),
-          hourlyRate:
-            input.employmentType === "hourly" ? (input.hourlyRate ?? null) : null,
+          ...payrollFieldsFromInput(input),
           homeStoreId: input.homeStoreId,
           gasSheetName: input.gasSheetName?.trim() || null,
           salesSpreadsheetId: input.salesSpreadsheetId?.trim() || null,
@@ -172,8 +203,7 @@ export async function updateEmployee(
           ...(input.pin ? { pinHash: await hashPassword(input.pin) } : {}),
           role,
           employmentType: toEmploymentType(input.employmentType),
-          hourlyRate:
-            input.employmentType === "hourly" ? (input.hourlyRate ?? null) : null,
+          ...payrollFieldsFromInput(input),
           homeStoreId: input.homeStoreId,
           gasSheetName: input.gasSheetName?.trim() || null,
           salesSpreadsheetId: input.salesSpreadsheetId?.trim() || null,

@@ -10,6 +10,7 @@ import {
   ClipboardCheck,
   FileSpreadsheet,
   History,
+  Wallet,
   LayoutDashboard,
   LineChart,
   LogOut,
@@ -37,6 +38,7 @@ const navItems = [
   { href: "/admin", label: "ダッシュボード", icon: LayoutDashboard },
   { href: "/admin/daily", label: "日次勤怠", icon: CalendarDays },
   { href: "/admin/monthly", label: "月次勤怠", icon: BarChart3 },
+  { href: "/admin/payroll", label: "給与計算", icon: Wallet },
   { href: "/admin/sales", label: "売上管理", icon: TrendingUp },
   {
     href: "/admin/report",

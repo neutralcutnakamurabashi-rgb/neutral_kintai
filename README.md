@@ -66,6 +66,7 @@ npm run db:studio
 | `/admin/daily` | 日次勤怠 |
 | `/admin/corrections` | 修正申請・承認 |
 | `/admin/monthly` | 月次集計・GAS連携 |
+| `/admin/payroll` | 給与計算サマリー・明細（PDF保存あり） |
 | `/admin/pl` | PL用店舗別出力 |
 | `/admin/employees` | 従業員管理 |
 | `/admin/stores` | 店舗管理 |

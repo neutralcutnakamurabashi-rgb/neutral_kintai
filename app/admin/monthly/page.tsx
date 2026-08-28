@@ -20,6 +20,7 @@ import { MonthlyCloseButton } from "@/components/admin/monthly-close-button";
 import { MonthlyGasSyncButton } from "@/components/admin/monthly-gas-sync-button";
 import { MonthlySpreadsheetForm } from "@/components/admin/monthly-spreadsheet-form";
 import { MonthlySummariesTable } from "@/components/admin/monthly-summaries-table";
+import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getServiceAccountEmail } from "@/lib/sheets/client";
 import { getAdminPermissions } from "@/lib/auth/permissions";
@@ -112,6 +113,13 @@ export default async function MonthlyPage() {
             <p>2. 店長が申請漏れ・打刻ミスを確定前に対応</p>
             <p>3. 店長またはオーナーが内容を確認 → 確定ボタン</p>
             <p>4. Google スプレッドシート（GAS給与）へ自動書き込み</p>
+            <p>
+              5. アプリの{" "}
+              <Link href="/admin/payroll" className="underline">
+                給与計算
+              </Link>
+              にも同じ期間の金額を保存
+            </p>
           </CardContent>
         </Card>
 

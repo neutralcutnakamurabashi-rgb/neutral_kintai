@@ -284,6 +284,13 @@ export async function getEmployeeDetail(
     employmentType:
       employee.employmentType === "HOURLY" ? "hourly" : "monthly",
     hourlyRate: employee.hourlyRate,
+    monthlySalary: employee.monthlySalary,
+    overtimeRate: employee.overtimeRate,
+    healthInsuranceYen: employee.healthInsuranceYen,
+    pensionInsuranceYen: employee.pensionInsuranceYen,
+    employmentInsuranceEnrolled: employee.employmentInsuranceEnrolled,
+    residentTaxYen: employee.residentTaxYen,
+    dependents: employee.dependents,
     homeStoreId: employee.homeStoreId,
     homeStoreName: employee.homeStore.name,
     loginEmail: employee.user?.email ?? null,

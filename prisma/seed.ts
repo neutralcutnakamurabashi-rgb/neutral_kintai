@@ -107,6 +107,10 @@ async function main() {
         role: emp.role,
         employmentType: emp.employmentType,
         hourlyRate: "hourlyRate" in emp ? emp.hourlyRate : null,
+        overtimeRate:
+          "hourlyRate" in emp && emp.hourlyRate
+            ? Math.round(emp.hourlyRate * 1.25)
+            : null,
         homeStoreId: emp.homeStoreId,
         gasSheetName: "gasSheetName" in emp ? emp.gasSheetName : null,
         sortOrder,

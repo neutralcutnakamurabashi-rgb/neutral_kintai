@@ -62,6 +62,13 @@ const screens = [
     tag: "店長・オーナー",
   },
   {
+    href: "/admin/payroll",
+    title: "給与計算",
+    description: "時間から金額を計算・明細表示",
+    icon: LayoutDashboard,
+    tag: "店長・オーナー",
+  },
+  {
     href: "/admin/permissions",
     title: "権限設定",
     description: "店長の月次確定・給与シート連携の切り替え",

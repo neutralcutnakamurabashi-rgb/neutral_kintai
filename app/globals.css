@@ -220,3 +220,18 @@
     @apply font-sans;
   }
 }
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 14mm;
+  }
+
+  body {
+    background: white !important;
+  }
+
+  .payroll-slip {
+    break-inside: avoid;
+  }
+}

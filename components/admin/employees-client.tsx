@@ -22,6 +22,13 @@ type FormState = {
   role: AdminEmployee["role"];
   employmentType: AdminEmployee["employmentType"];
   hourlyRate: string;
+  monthlySalary: string;
+  overtimeRate: string;
+  healthInsuranceYen: string;
+  pensionInsuranceYen: string;
+  employmentInsuranceEnrolled: boolean;
+  residentTaxYen: string;
+  dependents: string;
   homeStoreId: string;
   gasSheetName: string;
   salesSpreadsheetId: string;
@@ -41,6 +48,13 @@ function emptyForm(stores: AdminStore[]): FormState {
     role: "employee",
     employmentType: "hourly",
     hourlyRate: "",
+    monthlySalary: "",
+    overtimeRate: "",
+    healthInsuranceYen: "",
+    pensionInsuranceYen: "",
+    employmentInsuranceEnrolled: false,
+    residentTaxYen: "",
+    dependents: "0",
     homeStoreId: stores[0]?.id ?? "",
     gasSheetName: "",
     salesSpreadsheetId: "",
@@ -57,6 +71,19 @@ function employeeToForm(employee: AdminEmployee): FormState {
     role: employee.role,
     employmentType: employee.employmentType,
     hourlyRate: employee.hourlyRate ? String(employee.hourlyRate) : "",
+    monthlySalary: employee.monthlySalary ? String(employee.monthlySalary) : "",
+    overtimeRate: employee.overtimeRate ? String(employee.overtimeRate) : "",
+    healthInsuranceYen: employee.healthInsuranceYen
+      ? String(employee.healthInsuranceYen)
+      : "",
+    pensionInsuranceYen: employee.pensionInsuranceYen
+      ? String(employee.pensionInsuranceYen)
+      : "",
+    employmentInsuranceEnrolled: employee.employmentInsuranceEnrolled,
+    residentTaxYen: employee.residentTaxYen
+      ? String(employee.residentTaxYen)
+      : "",
+    dependents: String(employee.dependents ?? 0),
     homeStoreId: employee.homeStoreId,
     gasSheetName: employee.gasSheetName ?? "",
     salesSpreadsheetId: employee.salesSpreadsheetId ?? "",
@@ -147,6 +174,20 @@ export function EmployeesClient({
         form.employmentType === "hourly" && form.hourlyRate
           ? Number(form.hourlyRate)
           : null,
+      monthlySalary:
+        form.employmentType === "monthly" && form.monthlySalary
+          ? Number(form.monthlySalary)
+          : null,
+      overtimeRate: form.overtimeRate ? Number(form.overtimeRate) : null,
+      healthInsuranceYen: form.healthInsuranceYen
+        ? Number(form.healthInsuranceYen)
+        : 0,
+      pensionInsuranceYen: form.pensionInsuranceYen
+        ? Number(form.pensionInsuranceYen)
+        : 0,
+      employmentInsuranceEnrolled: form.employmentInsuranceEnrolled,
+      residentTaxYen: form.residentTaxYen ? Number(form.residentTaxYen) : 0,
+      dependents: form.dependents ? Number(form.dependents) : 0,
       homeStoreId: form.homeStoreId,
       gasSheetName: form.gasSheetName || null,
       salesSpreadsheetId: form.salesSpreadsheetId || null,
@@ -297,6 +338,27 @@ export function EmployeesClient({
                 />
               </label>
               <label className="space-y-1 text-sm">
+                <span className="text-muted-foreground">月給（円）</span>
+                <Input
+                  type="number"
+                  value={form.monthlySalary}
+                  onChange={(e) =>
+                    setForm({ ...form, monthlySalary: e.target.value })
+                  }
+                  disabled={form.employmentType !== "monthly"}
+                />
+              </label>
+              <label className="space-y-1 text-sm">
+                <span className="text-muted-foreground">残業単価（円）</span>
+                <Input
+                  type="number"
+                  value={form.overtimeRate}
+                  onChange={(e) =>
+                    setForm({ ...form, overtimeRate: e.target.value })
+                  }
+                />
+              </label>
+              <label className="space-y-1 text-sm">
                 <span className="text-muted-foreground">所属店舗</span>
                 <select
                   className="h-9 w-full rounded-md border bg-background px-3 text-sm"
@@ -312,6 +374,69 @@ export function EmployeesClient({
                   ))}
                 </select>
               </label>
+            </div>
+
+            <div className="space-y-3 rounded-xl border border-border p-4">
+              <p className="text-sm font-medium">給与マスタ</p>
+              <p className="text-xs text-muted-foreground">
+                健康保険・厚生年金・住民税は毎月の固定額。雇用保険は加入者だけ時間と連動して計算します。
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="space-y-1 text-sm">
+                  <span className="text-muted-foreground">健康保険料（円）</span>
+                  <Input
+                    type="number"
+                    value={form.healthInsuranceYen}
+                    onChange={(e) =>
+                      setForm({ ...form, healthInsuranceYen: e.target.value })
+                    }
+                  />
+                </label>
+                <label className="space-y-1 text-sm">
+                  <span className="text-muted-foreground">厚生年金（円）</span>
+                  <Input
+                    type="number"
+                    value={form.pensionInsuranceYen}
+                    onChange={(e) =>
+                      setForm({ ...form, pensionInsuranceYen: e.target.value })
+                    }
+                  />
+                </label>
+                <label className="space-y-1 text-sm">
+                  <span className="text-muted-foreground">住民税（円）</span>
+                  <Input
+                    type="number"
+                    value={form.residentTaxYen}
+                    onChange={(e) =>
+                      setForm({ ...form, residentTaxYen: e.target.value })
+                    }
+                  />
+                </label>
+                <label className="space-y-1 text-sm">
+                  <span className="text-muted-foreground">扶養親族等の数</span>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={form.dependents}
+                    onChange={(e) =>
+                      setForm({ ...form, dependents: e.target.value })
+                    }
+                  />
+                </label>
+                <label className="flex items-center gap-2 text-sm sm:col-span-2">
+                  <input
+                    type="checkbox"
+                    checked={form.employmentInsuranceEnrolled}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        employmentInsuranceEnrolled: e.target.checked,
+                      })
+                    }
+                  />
+                  雇用保険に加入している
+                </label>
+              </div>
             </div>
 
             {needsAdminLogin(form.role) && (

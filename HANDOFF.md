@@ -1,5 +1,5 @@
 # Neutral 勤怠管理（neutral_kintai）プロジェクト引き継ぎ
-最終更新: 2026-07-04
+最終更新: 2026-08-29
 
 ## このプロジェクトは何か
 Neutral（美容室、桜台店・富士見台店・中村橋店の3店舗）向けの自社勤怠管理システム。
@@ -50,7 +50,7 @@ http://localhost:3000
 | 清水 | shimizu@neutral.local | shimizu1234 | 店長（桜台） |
 | 伊関 | iseki@neutral.local | iseki1234 | オーナー |
 
-ローカルdevには他に 宮岸花子(miyagishi)・丸山健(maruyama)・稲葉美咲(inaba)・矢島正美(yajima) の seed employee も存在する。
+ローカルdevの氏名は給与シートの本名に更新済み（清水 愛・宮岸 葵・丸山 菜々・稲葉 有香・伊関 章・坂巻 菊世）。`prisma/seed.ts` の氏名は古いシード名のまま（既存上書き防止。seed の update は sortOrder のみ）。ログインは従来どおり iseki@neutral.local / shimizu@neutral.local。
 
 ## 本番ログイン
 - オーナー: lionpero603@ybb.ne.jp
@@ -65,6 +65,7 @@ http://localhost:3000
 | /admin/daily | 日次勤怠 |
 | /admin/corrections | 修正申請・承認 |
 | /admin/monthly | 月次勤怠・確定・GAS連携（勤務一覧に店舗列あり。同一店舗が休憩を挟んで連続する場合はバッジ1つに統合、実際の移動のみ矢印表示） |
+| /admin/payroll | 給与計算サマリー・明細。選択した1人の PDF（印刷→PDFに保存） |
 | /admin/sales | 売上管理（従業員別の締め期間売上一覧・編集） |
 | /admin/paid-leave | 有給管理 |
 | /admin/pl | PL用店舗別出力。「締め期間（21〜20日）」「暦月（損益計算書用、前月/翌月ナビゲーション付き）」の2タブ。稼働・残業・移動・合計の4列（2026-07-04に残業列・暦月タブを追加） |
@@ -75,7 +76,7 @@ http://localhost:3000
 
 ## データベース
 Neon (PostgreSQL) + Prisma。スキーマ: prisma/schema.prisma
-主要モデル: Store / Employee / User / TimeEntry / WorkSession / WorkSegment / BreakRecord / Correction / PaidLeave(Grant) / MonthlyClose / MonthlySummary / StoreSummary / AuditLog / DailySales
+主要モデル: Store / Employee / User / TimeEntry / WorkSession / WorkSegment / BreakRecord / Correction / PaidLeave(Grant) / MonthlyClose / MonthlySummary / StoreSummary / PayrollEntry / AuditLog / DailySales
 
 - Employeeにはプロフィール項目あり（すべてNULL許容）: nameKana, hireDate, birthDate, postalCode, address, phone, bloodType(enum), myNumber, employmentInsuranceNumber, smallBusinessMutualAid, gasSheetName, salesSpreadsheetId
 - 在籍期間はhireDateから自動計算（lib/employee/tenure.ts）
@@ -129,6 +130,7 @@ npm run db:push
 
 ## 給与計算・PL(損益計算書)まわり（2026-07-04に整理）
 - **給与計算（個人の総勤務・残業時間、21〜20日締め）** → `/admin/monthly` の「従業員別月次勤怠」表に総勤務・所定内・残業・時給まで表示済み（`lib/admin/queries.ts`の`getMonthlySummaries`）。
+- **給与金額（②サマリー / ③明細）** → `/admin/payroll`。GAS `calculateAndWrite` と同じ組み立て（時給×時間、残業単価、雇用保険0.5%、手入力の手当・歩合・交通費・欠勤）。所得税は令和8年分の電算機計算。確定時に `PayrollEntry` へスナップショット。明細 PDF は画面と同じ項目を `/admin/payroll/slip` で印刷する（欠勤減額は控除側。差引はサマリーの手取りと一致）。
 - **損益計算書用（店舗ごとの人件費、カレンダー月）** → `/admin/pl` の「暦月」タブ。人ごとに時給が違うため、店舗×人ごとの稼働・残業時間を出している。
 - `/admin/pl` にはもう1つ「締め期間（21〜20日）」タブがあり、こちらは給与サイクルと同じ期間の店舗別内訳（給与計算の参考・確認用）。
 - 残業の店舗按分ロジック: 日次で8時間を超えた分を残業とし、複数店舗にまたがった日はその日の実働時間の店舗別割合で按分する（`lib/monthly/aggregate.ts`の`aggregateStoreSummaries`）。店舗別合計は必ず`/admin/monthly`の個人残業時間と一致するよう設計されている。
@@ -144,6 +146,13 @@ lib/sales/queries.ts                 … ダッシュボード用の売上スナ
 lib/sales/sync-from-sheet.ts         … シート → Neon
 lib/sales/sync-to-sheet.ts           … Neon → シート（キオスク・管理画面）
 lib/sales/kiosk-service.ts
+lib/payroll/calculate.ts             … GAS互換の給与計算
+lib/payroll/withholding-tax.ts       … 令和8年分 電算機計算
+lib/payroll/queries.ts / service.ts  … 給与行取得・手入力・確定スナップショット
+lib/payroll/slip.ts                  … 明細の支給合計・控除合計（欠勤を控除側）
+app/admin/payroll/page.tsx           … 給与計算サマリー
+app/admin/payroll/slip/page.tsx      … 1人分の明細PDF（印刷）
+scripts/import-payroll-master.ts     … ローカル専用の従業員マスタ転記
 lib/sheets/gas-export.ts             … 勤怠 → 給与シート
 lib/time/compute-session.ts          … 実働時間計算・30分丸め（roundMinutesForPayroll）の本体
 lib/time/constants.ts                … AUTO_BREAK_MINUTES / PAYROLL_ROUND_MINUTES / REGULAR_MINUTES_PER_DAY
@@ -168,10 +177,25 @@ app/api/admin/employees/[id]/sales/route.ts
 - 既知の軽微な制限: 従業員が店舗間を「移動中」のまさにその瞬間にページを開くと移動先バッジが一時的に欠けることがある（給与計算には影響なし）。
 
 ## Git / デプロイ
-- 現在 main = `9bc90f2`（push済み、Vercel自動デプロイ、作業ツリークリーン）
+- 給与計算移植を main へ載せる。本番 Neon のスキーマは 2026-08-29 に反映済み。
 - 店長のスコープ拡大（`/admin/daily`・`/admin/monthly`含む全画面で全店舗閲覧可）とパフォーマンス改善は完了・反映済み
 - コミット・デプロイはユーザー明示依頼時のみ実行（この方針は継続）
 - このプロジェクトでは `git status` / `git diff` を許可なしで実行できるよう `.claude/settings.local.json`（gitignore対象）を設定済み
+
+## 給与計算移植（2026-08-29）
+- 画面: `/admin/payroll`。ナビ「給与計算」。店長は閲覧のみ、黄色い手入力はオーナーのみ。
+- 明細 PDF: `/admin/payroll/slip?periodId=&employeeId=&print=1`。ブラウザの印刷から PDF 保存。GAS と同じ支給・控除項目 + 欠勤減額（控除側）。
+- 給与シート: https://docs.google.com/spreadsheets/d/1CIFz4RYf-RApdsn5xBHVeJkn1zsm--w8KTL0gbumTag
+- 手入力: 宮岸 手当 21,000、丸山 交通費 11,270。ほか 0。
+- 確認済み手取り: 矢島 267,938 / 清水 143,770 / 宮岸 298,181 / 丸山 161,153 / 稲葉 124,410 / 伊関 398,240 / 坂巻 82,410
+- ローカル 7-8月: `cmtdl3mx00000bf4ow5trugqa`。デフォルトは未確定の 6-7月。
+- 本番 Neon: スキーマ反映済み。既存7名のマスタを転記。坂巻は新規作成せず id `sakumaki`（中村橋）を更新。吉野内はシートに無いので金額未設定。
+- 本番 7-8月: `cmrvjaopo000kjm043f341yom`（CLOSED、シート金額スナップショット）。現在期間は 8-9月（OPEN）。
+- GAS 給与シート連携（export）は当面残す。seed で既存従業員を上書きしない
+
+### 次にやること
+- デプロイ後、本番 `/admin/payroll` で 7-8月の手取りを突合（矢島 267,938 ほか）
+- 8-9月は未確定。黄色い欄（手当・歩合・交通費・欠勤）を入れれば都度計算される
 
 ### 直近の主要コミット（新しい順）
 - `9bc90f2` HANDOFF.mdをリポジトリに追加する。

@@ -16,6 +16,7 @@ import { getGlobalUnclosedSessionCount } from "@/lib/admin/open-sessions";
 import { hasSheetsCredentials, resolveSpreadsheetId } from "@/lib/sheets/client";
 import { nextClosingPeriod } from "@/lib/monthly/period";
 import { EMPLOYEE_ORDER_BY } from "@/lib/employee/sort-order";
+import { snapshotPayrollForClose } from "@/lib/payroll/service";
 import { prisma } from "@/lib/prisma";
 
 export type GasSyncStatus = "success" | "skipped" | "failed" | "partial";
@@ -167,6 +168,8 @@ export async function closeMonthlyPeriod(
         })),
       });
     }
+
+    await snapshotPayrollForClose(tx, period.id, period, employeeIds);
 
     await tx.auditLog.create({
       data: {

@@ -433,6 +433,51 @@ export function EmployeeDetailClient({
                   highlight={employee.hourlyRate ? "yellow" : undefined}
                 />
                 <ProfileRow
+                  icon={<Hash className="size-4" />}
+                  label="月給"
+                  value={
+                    employee.monthlySalary
+                      ? `¥${employee.monthlySalary.toLocaleString()}`
+                      : "未入力"
+                  }
+                />
+                <ProfileRow
+                  icon={<Hash className="size-4" />}
+                  label="残業単価"
+                  value={
+                    employee.overtimeRate
+                      ? `¥${employee.overtimeRate.toLocaleString()}`
+                      : "未入力"
+                  }
+                />
+                <ProfileRow
+                  icon={<Hash className="size-4" />}
+                  label="健康保険"
+                  value={`¥${employee.healthInsuranceYen.toLocaleString()}`}
+                />
+                <ProfileRow
+                  icon={<Hash className="size-4" />}
+                  label="厚生年金"
+                  value={`¥${employee.pensionInsuranceYen.toLocaleString()}`}
+                />
+                <ProfileRow
+                  icon={<Hash className="size-4" />}
+                  label="雇用保険"
+                  value={
+                    employee.employmentInsuranceEnrolled ? "加入あり" : "未加入"
+                  }
+                />
+                <ProfileRow
+                  icon={<Hash className="size-4" />}
+                  label="住民税"
+                  value={`¥${employee.residentTaxYen.toLocaleString()}`}
+                />
+                <ProfileRow
+                  icon={<Hash className="size-4" />}
+                  label="扶養親族等"
+                  value={`${employee.dependents}人`}
+                />
+                <ProfileRow
                   icon={<Text className="size-4" />}
                   label="マイナンバー"
                   value={displayValue(profile.myNumber)}
@@ -449,7 +494,7 @@ export function EmployeeDetailClient({
                 />
                 <ProfileRow
                   icon={<Text className="size-4" />}
-                  label="雇用保険"
+                  label="雇用保険番号"
                   value={displayValue(profile.employmentInsuranceNumber)}
                 />
                 <ProfileRow
@@ -496,7 +541,7 @@ export function EmployeeDetailClient({
             </Link>
           </div>
           <p className="text-xs text-muted-foreground">
-            売上の編集は売上管理から行います。勤怠・有給の編集は従来どおり各メニューから行います。時給・PIN・売上シート URL は
+            売上の編集は売上管理から行います。勤怠・有給の編集は従来どおり各メニューから行います。時給・月給・保険・PIN・売上シート URL は
             <Link href="/admin/employees" className="mx-1 underline">
               従業員一覧
             </Link>

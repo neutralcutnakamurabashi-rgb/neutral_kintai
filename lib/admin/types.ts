@@ -14,6 +14,13 @@ export type AdminEmployee = {
   role: "employee" | "manager" | "owner";
   employmentType: "hourly" | "monthly";
   hourlyRate: number | null;
+  monthlySalary: number | null;
+  overtimeRate: number | null;
+  healthInsuranceYen: number;
+  pensionInsuranceYen: number;
+  employmentInsuranceEnrolled: boolean;
+  residentTaxYen: number;
+  dependents: number;
   homeStoreId: string;
   homeStoreName: string;
   gasSheetName: string | null;
@@ -43,6 +50,13 @@ export type AdminEmployeeDetail = {
   role: AdminEmployee["role"];
   employmentType: AdminEmployee["employmentType"];
   hourlyRate: number | null;
+  monthlySalary: number | null;
+  overtimeRate: number | null;
+  healthInsuranceYen: number;
+  pensionInsuranceYen: number;
+  employmentInsuranceEnrolled: boolean;
+  residentTaxYen: number;
+  dependents: number;
   homeStoreId: string;
   homeStoreName: string;
   loginEmail: string | null;
