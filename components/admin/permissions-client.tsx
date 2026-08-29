@@ -31,15 +31,15 @@ function PermissionSwitch({
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(
-        "relative h-7 w-12 shrink-0 rounded-full transition-colors",
+        "relative h-7 w-12 shrink-0 rounded-full p-0 transition-colors",
         checked ? "bg-primary" : "bg-muted-foreground/25",
         disabled && "opacity-50",
       )}
     >
       <span
         className={cn(
-          "absolute top-0.5 size-6 rounded-full bg-white shadow transition-transform",
-          checked ? "translate-x-[1.35rem]" : "translate-x-0.5",
+          "pointer-events-none absolute top-0.5 left-0.5 size-6 rounded-full bg-white shadow transition-transform",
+          checked && "translate-x-5",
         )}
       />
     </button>
