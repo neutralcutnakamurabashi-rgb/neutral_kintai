@@ -208,6 +208,7 @@ export type StorePlSummary = {
   workHours: number;
   overtimeHours: number;
   moveHours: number;
+  laborCostYen: number | null;
 };
 
 export type PlSummaryResult = {

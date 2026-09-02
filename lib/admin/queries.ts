@@ -44,6 +44,10 @@ import {
   buildEffectiveWorkSessionsBulk,
 } from "@/lib/time/sync-session";
 import { aggregateEmployeeMonths, aggregateStoreSummaries } from "@/lib/monthly/aggregate";
+import {
+  attachPlLaborCosts,
+  type PlLaborEmployee,
+} from "@/lib/pl/labor-cost";
 import { prisma } from "@/lib/prisma";
 
 function mapRole(role: UserRole): AdminEmployee["role"] {
@@ -401,10 +405,48 @@ export async function getMonthlySummaries(
   });
 }
 
+async function toPlLaborEmployees(
+  employees: AdminEmployee[],
+  period: { startDate: Date; endDate: Date },
+  monthlyCloseId: string | null,
+): Promise<PlLaborEmployee[]> {
+  const employeeIds = employees.map((employee) => employee.id);
+  const [commuteRows, workingDays] = await Promise.all([
+    monthlyCloseId
+      ? prisma.payrollEntry.findMany({
+          where: {
+            monthlyCloseId,
+            employeeId: { in: employeeIds },
+          },
+          select: { employeeId: true, commuteYen: true },
+        })
+      : Promise.resolve([]),
+    aggregateEmployeeMonths(employeeIds, period),
+  ]);
+  const commuteByEmployee = new Map(
+    commuteRows.map((row) => [row.employeeId, row.commuteYen]),
+  );
+
+  return employees.map((employee) => ({
+    id: employee.id,
+    role: employee.role,
+    employmentType: employee.employmentType,
+    hourlyRate: employee.hourlyRate,
+    monthlySalary: employee.monthlySalary,
+    overtimeRate: employee.overtimeRate,
+    healthInsuranceYen: employee.healthInsuranceYen,
+    pensionInsuranceYen: employee.pensionInsuranceYen,
+    homeStoreName: employee.homeStoreName,
+    commuteYen: commuteByEmployee.get(employee.id) ?? 0,
+    workingDays: workingDays.get(employee.id)?.workingDays ?? 0,
+  }));
+}
+
 async function computeLivePlRows(
   session: SessionUser,
   startDate: Date,
   endDate: Date,
+  monthlyCloseId: string | null = null,
 ): Promise<StorePlSummary[]> {
   const employees = await getAdminEmployees(session);
   const storeNames = await getStoreNameMap();
@@ -416,9 +458,15 @@ async function computeLivePlRows(
   const employeeNames = new Map(
     employees.map((employee) => [employee.id, employee.fullName]),
   );
+  const laborEmployees = await toPlLaborEmployees(
+    employees,
+    { startDate, endDate },
+    monthlyCloseId,
+  );
 
-  return aggregates
+  const hourRows = aggregates
     .map((item) => ({
+      employeeId: item.employeeId,
       employeeName: employeeNames.get(item.employeeId) ?? "—",
       storeName: storeNames.get(item.storeId) ?? item.storeId,
       workHours: minutesToDecimalHours(item.workMinutes),
@@ -430,6 +478,8 @@ async function computeLivePlRows(
         `${b.storeName}-${b.employeeName}`,
       ),
     );
+
+  return attachPlLaborCosts(hourRows, laborEmployees);
 }
 
 export async function getPlSummaries(
@@ -453,22 +503,37 @@ export async function getPlSummaries(
     });
 
     if (closedRows.length > 0) {
+      const employees = await getAdminEmployees(session);
+      const laborEmployees = await toPlLaborEmployees(
+        employees,
+        period,
+        period.id,
+      );
       return {
         source: "closed",
-        rows: closedRows.map((row) => ({
-          employeeName: row.employee.fullName,
-          storeName: row.store.name,
-          workHours: minutesToDecimalHours(row.workMinutes),
-          overtimeHours: minutesToDecimalHours(row.overtimeMinutes),
-          moveHours: minutesToDecimalHours(row.moveMinutes),
-        })),
+        rows: attachPlLaborCosts(
+          closedRows.map((row) => ({
+            employeeId: row.employeeId,
+            employeeName: row.employee.fullName,
+            storeName: row.store.name,
+            workHours: minutesToDecimalHours(row.workMinutes),
+            overtimeHours: minutesToDecimalHours(row.overtimeMinutes),
+            moveHours: minutesToDecimalHours(row.moveMinutes),
+          })),
+          laborEmployees,
+        ),
       };
     }
   }
 
   return {
     source: "live",
-    rows: await computeLivePlRows(session, period.startDate, period.endDate),
+    rows: await computeLivePlRows(
+      session,
+      period.startDate,
+      period.endDate,
+      period.id,
+    ),
   };
 }
 

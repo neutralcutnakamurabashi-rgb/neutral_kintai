@@ -6,6 +6,7 @@ export type PlStoreTotal = {
   overtimeHours: number;
   workHours: number;
   moveHours: number;
+  laborCostYen: number;
 };
 
 export function roundPlHours(hours: number): number {
@@ -32,11 +33,16 @@ export function sumPlRows(
   const moveHours = roundPlHours(
     rows.reduce((sum, row) => sum + row.moveHours, 0),
   );
+  const laborCostYen = rows.reduce(
+    (sum, row) => sum + (row.laborCostYen ?? 0),
+    0,
+  );
   return {
     regularHours: regularPlHours(workHours, overtimeHours),
     overtimeHours,
     workHours,
     moveHours,
+    laborCostYen,
   };
 }
 

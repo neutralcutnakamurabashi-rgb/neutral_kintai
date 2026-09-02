@@ -20,9 +20,14 @@ import {
 } from "@/components/layout/admin-shell";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { formatYen } from "@/lib/payroll/format";
 import { buildPlStoreTotals, regularPlHours, sumPlRows } from "@/lib/pl/summary";
 import { getCalendarMonthRange, shiftMonthKey } from "@/lib/monthly/period";
 import { cn } from "@/lib/utils";
+
+function formatPlYen(value: number | null | undefined): string {
+  return value == null ? "—" : formatYen(value);
+}
 
 type PlTab = "closing" | "calendar";
 
@@ -104,7 +109,7 @@ export default async function PlPage({
   return (
     <AdminShell
       title="PL用店舗別出力"
-      description="人件費配分用 — 時間内・時間外・総労働時間・移動時間"
+      description="人件費配分用 — 時間内・時間外・総労働時間・移動時間・人件費"
       periodLabel={periodLabel}
       actions={
         <PlExportButton rows={plSummaries} periodLabel={periodLabel} />
@@ -202,6 +207,9 @@ export default async function PlPage({
 
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <span>{periodDescription}。</span>
+          <span>
+            アルバイトは時間×時給。1店舗のみの正社員は基本給+社保+交通費。伊関は未計算。
+          </span>
           {tab === "closing" && (
             <>
               <Badge variant={source === "closed" ? "success" : "outline"}>
@@ -216,7 +224,7 @@ export default async function PlPage({
 
         <SectionBlock title="店舗別合計">
           <DataTable
-            headers={["店舗", "時間内", "時間外", "総労働時間", "移動時間"]}
+            headers={["店舗", "時間内", "時間外", "総労働時間", "移動時間", "人件費"]}
             rows={
               storeTotals.length > 0
                 ? [
@@ -226,6 +234,7 @@ export default async function PlPage({
                       `${item.overtimeHours}h`,
                       `${item.workHours}h`,
                       `${item.moveHours}h`,
+                      formatPlYen(item.laborCostYen),
                     ]),
                     [
                       <span key="grand" className="font-semibold">
@@ -243,16 +252,19 @@ export default async function PlPage({
                       <span key="grand-move" className="font-semibold tabular-nums">
                         {grandTotal.moveHours}h
                       </span>,
+                      <span key="grand-labor" className="font-semibold tabular-nums">
+                        {formatPlYen(grandTotal.laborCostYen)}
+                      </span>,
                     ],
                   ]
-                : [["（データなし）", "—", "—", "—", "—"]]
+                : [["（データなし）", "—", "—", "—", "—", "—"]]
             }
           />
         </SectionBlock>
 
         <SectionBlock title="全データ一覧">
           <DataTable
-            headers={["従業員", "店舗", "時間内", "時間外", "総労働時間", "移動時間"]}
+            headers={["従業員", "店舗", "時間内", "時間外", "総労働時間", "移動時間", "人件費"]}
             rows={
               plSummaries.length > 0
                 ? plSummaries.map((row) => [
@@ -262,8 +274,9 @@ export default async function PlPage({
                     `${row.overtimeHours}h`,
                     `${row.workHours}h`,
                     `${row.moveHours}h`,
+                    formatPlYen(row.laborCostYen),
                   ])
-                : [["（データなし）", "—", "—", "—", "—", "—"]]
+                : [["（データなし）", "—", "—", "—", "—", "—", "—"]]
             }
           />
         </SectionBlock>
@@ -271,7 +284,7 @@ export default async function PlPage({
         {byStore.map(({ store, rows, totals }) => (
           <SectionBlock key={store.id} title={store.name}>
             <DataTable
-              headers={["従業員", "時間内", "時間外", "総労働時間", "移動時間"]}
+              headers={["従業員", "時間内", "時間外", "総労働時間", "移動時間", "人件費"]}
               rows={
                 rows.length > 0
                   ? [
@@ -281,6 +294,7 @@ export default async function PlPage({
                         `${row.overtimeHours}h`,
                         `${row.workHours}h`,
                         `${row.moveHours}h`,
+                        formatPlYen(row.laborCostYen),
                       ]),
                       [
                         <span key={`${store.id}-total`} className="font-semibold">
@@ -310,9 +324,15 @@ export default async function PlPage({
                         >
                           {totals.moveHours}h
                         </span>,
+                        <span
+                          key={`${store.id}-labor`}
+                          className="font-semibold tabular-nums"
+                        >
+                          {formatPlYen(totals.laborCostYen)}
+                        </span>,
                       ],
                     ]
-                  : [["（データなし）", "—", "—", "—", "—"]]
+                  : [["（データなし）", "—", "—", "—", "—", "—"]]
               }
             />
           </SectionBlock>

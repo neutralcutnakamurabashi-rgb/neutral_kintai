@@ -9,6 +9,7 @@ export function plSummariesToCsv(rows: StorePlSummary[]): string {
     "時間外(h)",
     "総労働時間(h)",
     "移動時間(h)",
+    "人件費(円)",
   ];
   const lines = rows.map((row) => [
     row.employeeName,
@@ -17,6 +18,7 @@ export function plSummariesToCsv(rows: StorePlSummary[]): string {
     String(row.overtimeHours),
     String(row.workHours),
     String(row.moveHours),
+    row.laborCostYen == null ? "" : String(row.laborCostYen),
   ]);
 
   const storeNames = [...new Set(rows.map((row) => row.storeName))].sort();
@@ -28,6 +30,7 @@ export function plSummariesToCsv(rows: StorePlSummary[]): string {
     String(item.overtimeHours),
     String(item.workHours),
     String(item.moveHours),
+    String(item.laborCostYen),
   ]);
 
   return [
