@@ -17,6 +17,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { getClosingPeriod } from "@/lib/admin/context";
 import { formatPeriodRange } from "@/lib/monthly/period";
+import { OWNER_DASHBOARD_URL } from "@/lib/report/owner-dashboard";
 
 const screens = [
   {
@@ -76,9 +77,9 @@ const screens = [
     tag: "オーナー",
   },
   {
-    href: "/admin/report",
+    href: OWNER_DASHBOARD_URL,
     title: "経営レポート",
-    description: "損益・店舗概観（別タブ・実データ）",
+    description: "損益・店舗概観（別タブ・月選択あり）",
     icon: LayoutDashboard,
     tag: "店長・オーナー",
   },
@@ -140,8 +141,8 @@ export default async function HomePage() {
               <Link
                 key={screen.href}
                 href={screen.href}
-                target={screen.href === "/admin/report" ? "_blank" : undefined}
-                rel={screen.href === "/admin/report" ? "noreferrer" : undefined}
+                target={screen.href === OWNER_DASHBOARD_URL ? "_blank" : undefined}
+                rel={screen.href === OWNER_DASHBOARD_URL ? "noreferrer" : undefined}
               >
                 <Card className="transition-shadow hover:shadow-md">
                   <CardHeader className="flex-row items-center gap-4 space-y-0">

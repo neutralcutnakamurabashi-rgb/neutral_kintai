@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { OWNER_DASHBOARD_URL } from "@/lib/report/owner-dashboard";
 import { cn } from "@/lib/utils";
 import { Separator } from "@/components/ui/separator";
 
@@ -41,7 +42,7 @@ const navItems = [
   { href: "/admin/payroll", label: "給与計算", icon: Wallet },
   { href: "/admin/sales", label: "売上管理", icon: TrendingUp },
   {
-    href: "/admin/report",
+    href: OWNER_DASHBOARD_URL,
     label: "経営レポート",
     icon: LineChart,
     newTab: true,
