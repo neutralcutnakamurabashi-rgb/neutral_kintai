@@ -208,7 +208,7 @@ export default async function PlPage({
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <span>{periodDescription}。</span>
           <span>
-            アルバイトは時間×時給。1店舗のみの正社員は基本給+社保+交通費。伊関は未計算。
+            アルバイトは時間×時給。1店舗のみの正社員は基本給+社保+交通費。伊関は時給1,995円。
           </span>
           {tab === "closing" && (
             <>

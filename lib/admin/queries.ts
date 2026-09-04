@@ -46,6 +46,7 @@ import {
 import { aggregateEmployeeMonths, aggregateStoreSummaries } from "@/lib/monthly/aggregate";
 import {
   attachPlLaborCosts,
+  resolvePlCommuteYen,
   type PlLaborEmployee,
 } from "@/lib/pl/labor-cost";
 import { prisma } from "@/lib/prisma";
@@ -437,7 +438,10 @@ async function toPlLaborEmployees(
     healthInsuranceYen: employee.healthInsuranceYen,
     pensionInsuranceYen: employee.pensionInsuranceYen,
     homeStoreName: employee.homeStoreName,
-    commuteYen: commuteByEmployee.get(employee.id) ?? 0,
+    commuteYen: resolvePlCommuteYen(
+      employee.id,
+      commuteByEmployee.get(employee.id),
+    ),
     workingDays: workingDays.get(employee.id)?.workingDays ?? 0,
   }));
 }

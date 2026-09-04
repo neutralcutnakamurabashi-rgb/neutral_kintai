@@ -4,6 +4,23 @@ import { regularPlHours } from "@/lib/pl/summary";
 /** 管理版の正社員時給換算：1日8時間 */
 export const MONTHLY_HOURS_PER_DAY = 8;
 
+/** PL用人件費のみ。給与計算には使わない。 */
+export const ISEKI_PL_HOURLY_YEN = 1995;
+export const ISEKI_EMPLOYEE_ID = "iseki";
+
+/** 給与の交通費が空のときの、正社員パッケージ用の交通費 */
+export const DEFAULT_MONTHLY_COMMUTE_YEN: Record<string, number> = {
+  miyagishi: 8856,
+};
+
+export function resolvePlCommuteYen(
+  employeeId: string,
+  payrollCommuteYen: number | undefined,
+): number {
+  if (payrollCommuteYen) return payrollCommuteYen;
+  return DEFAULT_MONTHLY_COMMUTE_YEN[employeeId] ?? 0;
+}
+
 export type PlLaborEmployee = {
   id: string;
   role: "employee" | "manager" | "owner";
@@ -64,8 +81,18 @@ function computeEmployeeStoreCosts(
   rows: PlHourRow[],
 ): Map<string, number | null> {
   const costs = new Map<string, number | null>();
-  if (!employee || employee.role === "owner") {
+  if (!employee) {
     for (const row of rows) costs.set(row.storeName, null);
+    return costs;
+  }
+
+  if (employee.id === ISEKI_EMPLOYEE_ID) {
+    for (const row of rows) {
+      costs.set(
+        row.storeName,
+        hourlyStoreCost(row, ISEKI_PL_HOURLY_YEN, employee.overtimeRate),
+      );
+    }
     return costs;
   }
 
