@@ -1,4 +1,5 @@
 import { correctionFieldOptions } from "@/lib/corrections";
+import { AUTO_BREAK_MINUTES } from "@/lib/time/constants";
 import { diffMinutes, formatJstDateKey, formatJstDateLabel, getJstDayBounds } from "@/lib/time/dates";
 import type { ComputedWorkSession } from "@/lib/time/types";
 import type { CorrectionContext } from "@/lib/corrections/types";
@@ -12,8 +13,12 @@ export function getCorrectionContextFromSession(
   computed: ComputedWorkSession,
   workDateKey: string,
   storeId: string,
-  now = new Date(),
+  options?: {
+    now?: Date;
+    approvedBreakMinutes?: number;
+  },
 ): CorrectionContext {
+  const now = options?.now ?? new Date();
   const clockInDefault =
     correctionFieldOptions.find((field) => field.id === "clock_in")
       ?.defaultMinutes ?? 9 * 60;
@@ -22,6 +27,13 @@ export function getCorrectionContextFromSession(
       ?.defaultMinutes ?? 17 * 60;
 
   const todayKey = formatJstDateKey(now);
+  const clockedOut = Boolean(computed.endedAt);
+  const breakMinutes =
+    options?.approvedBreakMinutes !== undefined
+      ? options.approvedBreakMinutes
+      : clockedOut
+        ? computed.breakMinutesForDisplay
+        : AUTO_BREAK_MINUTES;
 
   return {
     workDateKey,
@@ -35,7 +47,8 @@ export function getCorrectionContextFromSession(
       : workDateKey < todayKey
         ? clockOutDefault
         : dateToJstMinutes(now, workDateKey),
-    breakMinutes: computed.breakMinutesForDisplay,
+    breakMinutes,
+    clockedOut,
   };
 }
 

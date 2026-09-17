@@ -21,6 +21,8 @@ export type CorrectionContext = {
   clockInMinutes: number;
   clockOutMinutes: number;
   breakMinutes: number;
+  /** 対象日がすでに退勤済みか。未退勤なら給与上は退勤時に1時間控除される */
+  clockedOut: boolean;
   /** 前日など、未退勤の過去勤務日を修正している */
   isOpenPastSession?: boolean;
   /** 退勤済みの前日勤務を、翌日に修正している */

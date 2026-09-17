@@ -109,6 +109,13 @@ async function loadApprovedCorrections(
   });
 }
 
+function latestApprovedBreakMinutes(
+  approved: { field: "CLOCK_IN" | "CLOCK_OUT" | "BREAK"; afterMinutes: number }[],
+): number | undefined {
+  return [...approved].reverse().find((item) => item.field === "BREAK")
+    ?.afterMinutes;
+}
+
 async function verifyKioskEmployee(employeeId: string, pin: string) {
   const employee = await prisma.employee.findUnique({
     where: { id: employeeId },
@@ -308,11 +315,17 @@ export async function getKioskCorrectionContext(input: {
     };
   }
 
+  const approved = await loadApprovedCorrections(
+    input.employeeId,
+    target.workDateKey,
+  );
+
   return {
     ...getCorrectionContextFromSession(
       computed,
       target.workDateKey,
       target.correctionStoreId,
+      { approvedBreakMinutes: latestApprovedBreakMinutes(approved) },
     ),
     isOpenPastSession: target.isOpenPastSession,
     isRecentPastSession: target.isRecentPastSession,
@@ -357,10 +370,12 @@ export async function submitKioskCorrection(input: {
     };
   }
 
+  const approved = await loadApprovedCorrections(input.employeeId, workDateKey);
   const context = getCorrectionContextFromSession(
     computed,
     workDateKey,
     target.correctionStoreId,
+    { approvedBreakMinutes: latestApprovedBreakMinutes(approved) },
   );
   const beforeMinutes = getContextMinutesForField(context, input.field);
 

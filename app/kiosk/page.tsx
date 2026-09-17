@@ -1319,13 +1319,25 @@ export default function KioskPage() {
               <TimeAdjuster
                 label={`修正後の${fieldConfig.label}`}
                 valueMinutes={correctedMinutes}
-                onChange={setCorrectedMinutes}
+                onChange={(minutes) => {
+                  setCorrectedMinutes(minutes);
+                  if (correctionField === "break" && minutes === 0) {
+                    setCorrectionReason((current) => current ?? "no_break");
+                  }
+                }}
                 isDuration={fieldConfig.isDuration}
                 min={fieldConfig.min}
                 max={fieldConfig.max}
                 step={fieldConfig.step}
                 variant="kiosk"
               />
+              {correctionField === "break" && (
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  {correctionContext?.clockedOut
+                    ? "退勤後は休憩1時間が自動で引かれています。休憩がなかった場合は0分に変更してください。"
+                    : "退勤すると休憩1時間が自動で引かれます。休憩がなかった場合は、退勤前でも0分に変更して申請できます。"}
+                </p>
+              )}
 
               {hasChange && (
                 <div className="rounded-xl border border-primary/20 bg-accent px-4 py-3 text-sm">
@@ -1359,7 +1371,9 @@ export default function KioskPage() {
               </button>
               {!hasChange && (
                 <p className="text-center text-[11px] text-muted-foreground">
-                  時刻を変更すると申請できます
+                  {correctionField === "break"
+                    ? "休憩時間を変更すると申請できます"
+                    : "時刻を変更すると申請できます"}
                 </p>
               )}
             </div>
