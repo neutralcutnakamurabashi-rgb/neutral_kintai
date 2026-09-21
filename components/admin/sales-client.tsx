@@ -23,7 +23,7 @@ export function SalesClient({
   storeSales,
   serviceAccountEmail,
   isOwner,
-  isCurrentPeriod,
+  canEdit,
   prevHref,
   nextHref,
 }: {
@@ -36,7 +36,7 @@ export function SalesClient({
   storeSales: StoreDailySalesOverview;
   serviceAccountEmail: string | null;
   isOwner: boolean;
-  isCurrentPeriod: boolean;
+  canEdit: boolean;
   prevHref: string;
   nextHref: string | null;
 }) {
@@ -52,7 +52,7 @@ export function SalesClient({
       description="店舗の本日・昨日売上と、従業員の個人売上を確認します。店舗を押すと月の日別売上が見られます。"
       periodLabel={periodLabel}
       actions={
-        isCurrentPeriod ? (
+        canEdit ? (
           <SalesSyncButton
             isOwner={isOwner}
             periodLabel={periodLabel}

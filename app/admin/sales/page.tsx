@@ -1,10 +1,14 @@
 import {
+  getClosingPeriod,
   requireAdminSession,
 } from "@/lib/admin/context";
-import { getSalesManagementOverview } from "@/lib/admin/sales-service";
+import {
+  defaultSalesViewPeriod,
+  getSalesManagementOverview,
+  isSalesPeriodEditable,
+} from "@/lib/admin/sales-service";
 import { SalesClient } from "@/components/admin/sales-client";
 import {
-  getCurrentPayrollPeriod,
   getPayrollPeriodContainingDate,
   shiftPayrollPeriod,
 } from "@/lib/monthly/period";
@@ -21,13 +25,15 @@ export default async function SalesPage({
   const session = await requireAdminSession();
   const params = await searchParams;
 
-  const currentPeriod = getCurrentPayrollPeriod();
+  const closingPeriod = await getClosingPeriod();
+  const editablePeriod = defaultSalesViewPeriod(closingPeriod);
   const period = params.period
     ? getPayrollPeriodContainingDate(params.period)
-    : currentPeriod;
-  const isCurrentPeriod =
-    formatJstDateKey(period.startDate) ===
-    formatJstDateKey(currentPeriod.startDate);
+    : editablePeriod;
+  const canEdit =
+    session.role === "OWNER" &&
+    isSalesPeriodEditable(period, closingPeriod);
+  const isEditablePeriod = isSalesPeriodEditable(period, closingPeriod);
 
   const [overview, storeSales] = await Promise.all([
     getSalesManagementOverview(period),
@@ -48,10 +54,10 @@ export default async function SalesPage({
       storeSales={storeSales}
       serviceAccountEmail={getServiceAccountEmail()}
       isOwner={session.role === "OWNER"}
-      isCurrentPeriod={isCurrentPeriod}
+      canEdit={canEdit}
       prevHref={`/admin/sales?period=${formatJstDateKey(prevPeriod.startDate)}`}
       nextHref={
-        isCurrentPeriod
+        isEditablePeriod
           ? null
           : `/admin/sales?period=${formatJstDateKey(nextPeriod.startDate)}`
       }

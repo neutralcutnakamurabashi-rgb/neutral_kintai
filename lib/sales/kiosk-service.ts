@@ -1,5 +1,5 @@
 import { verifyPin } from "@/lib/auth/password";
-import { getCurrentPayrollPeriod } from "@/lib/monthly/period";
+import { getClosingPeriod } from "@/lib/admin/context";
 import { writeKioskSalesToSheet } from "@/lib/sales/sync-to-sheet";
 import {
   formatJstDateKey,
@@ -84,13 +84,21 @@ export async function submitKioskDailySales(input: {
     return { ok: false, error: "未来の日付には登録できません", status: 400 };
   }
 
-  const period = getCurrentPayrollPeriod(todayKey);
-  const periodStart = formatJstDateKey(period.startDate);
-  const periodEnd = formatJstDateKey(period.endDate);
+  const closingPeriod = await getClosingPeriod();
+  if (!closingPeriod.id || closingPeriod.status === "closed") {
+    return {
+      ok: false,
+      error: "確定済みの期間には売上を登録できません",
+      status: 409,
+    };
+  }
+
+  const periodStart = formatJstDateKey(closingPeriod.startDate);
+  const periodEnd = formatJstDateKey(closingPeriod.endDate);
   if (workDateKey < periodStart || workDateKey > periodEnd) {
     return {
       ok: false,
-      error: `売上の修正は現在の締め期間（${period.label}）内のみできます`,
+      error: `売上の修正は現在の締め期間（${closingPeriod.label}）内のみできます`,
       status: 400,
     };
   }

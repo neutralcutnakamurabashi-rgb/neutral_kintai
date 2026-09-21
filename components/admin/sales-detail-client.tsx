@@ -30,14 +30,14 @@ export function SalesDetailClient({
   employee,
   periodLabel,
   isOwner,
-  isCurrentPeriod,
+  canEdit,
   prevHref,
   nextHref,
 }: {
   employee: AdminSalesManagementDetail;
   periodLabel: string;
   isOwner: boolean;
-  isCurrentPeriod: boolean;
+  canEdit: boolean;
   prevHref: string;
   nextHref: string | null;
 }) {
@@ -130,7 +130,7 @@ export function SalesDetailClient({
           </SectionBlock>
         )}
 
-        {isOwner && isCurrentPeriod ? (
+        {canEdit ? (
           <EmployeeSalesEditor
             employeeId={employee.id}
             periodLabel={periodLabel}
@@ -140,9 +140,9 @@ export function SalesDetailClient({
           />
         ) : (
           <SectionBlock title={`締め期間の売上（${periodLabel}）`}>
-            {isOwner && !isCurrentPeriod && (
+            {isOwner && !canEdit && (
               <p className="mb-2 text-xs text-muted-foreground">
-                過去の期間は閲覧のみです。編集は現在の締め期間でのみ行えます。
+                確定済みまたは別の期間は閲覧のみです。編集は未確定の締め期間でのみ行えます。
               </p>
             )}
             <DataTable

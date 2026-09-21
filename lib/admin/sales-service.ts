@@ -1,7 +1,8 @@
 import type { SalesRecordSource } from "@prisma/client";
 
 import type { SessionUser } from "@/lib/auth/types";
-import { getClosingPeriod } from "@/lib/admin/context";
+import { getClosingPeriod, type ClosingPeriod } from "@/lib/admin/context";
+import { validateWorkDateInPeriod } from "@/lib/admin/attendance-shared";
 import type {
   AdminDailySalesRow,
   AdminSalesManagementDetail,
@@ -9,10 +10,7 @@ import type {
 } from "@/lib/admin/types";
 import { EMPLOYEE_ORDER_BY } from "@/lib/employee/sort-order";
 import type { PayrollPeriod } from "@/lib/monthly/period";
-import {
-  getCurrentPayrollPeriod,
-  getPayrollPeriodContainingDate,
-} from "@/lib/monthly/period";
+import { getCurrentPayrollPeriod } from "@/lib/monthly/period";
 import { getEmployeeSalesSnapshots } from "@/lib/sales/queries";
 import { writeDailySalesToSheet } from "@/lib/sales/sync-to-sheet";
 import {
@@ -49,13 +47,34 @@ function mapSource(source: SalesRecordSource): AdminDailySalesRow["source"] {
   }
 }
 
-function isDateInPeriod(
-  workDateKey: string,
-  start: Date,
-  end: Date,
+export function closingPeriodAsPayrollPeriod(
+  closing: ClosingPeriod,
+): PayrollPeriod {
+  return {
+    startDate: closing.startDate,
+    endDate: closing.endDate,
+    label: closing.label,
+  };
+}
+
+/** 売上一覧・詳細のデフォルト表示期間（未確定の締め期間。未設定時はカレンダー当期） */
+export function defaultSalesViewPeriod(closing: ClosingPeriod): PayrollPeriod {
+  if (closing.id) {
+    return closingPeriodAsPayrollPeriod(closing);
+  }
+  return getCurrentPayrollPeriod();
+}
+
+/** 表示中の期間が編集可能か（未確定の締め期間と一致するときのみ） */
+export function isSalesPeriodEditable(
+  viewed: PayrollPeriod,
+  closing: ClosingPeriod,
 ): boolean {
-  const workDate = parseWorkDate(workDateKey);
-  return workDate >= start && workDate <= end;
+  return (
+    closing.status === "open" &&
+    closing.id != null &&
+    formatJstDateKey(viewed.startDate) === formatJstDateKey(closing.startDate)
+  );
 }
 
 /** 過去の期間を閲覧中は期間末日を、当期間は本日を基準に「直近の売上」を計算する */
@@ -226,13 +245,24 @@ export async function upsertAdminDailySales(
   if (!dbPeriod.id) {
     return { ok: false, error: "締め期間が設定されていません", status: 409 };
   }
-
-  const salesPeriod = getPayrollPeriodContainingDate(input.workDate);
-  if (!isDateInPeriod(input.workDate, salesPeriod.startDate, salesPeriod.endDate)) {
+  if (dbPeriod.status === "closed") {
     return {
       ok: false,
-      error: `日付は締め期間（${salesPeriod.label}）内で指定してください`,
-      status: 400,
+      error: "確定済みの期間には修正できません",
+      status: 409,
+    };
+  }
+
+  const dateCheck = validateWorkDateInPeriod(
+    input.workDate,
+    dbPeriod.startDate,
+    dbPeriod.endDate,
+  );
+  if (!dateCheck.ok) {
+    return {
+      ok: false,
+      error: `日付は締め期間（${dbPeriod.label}）内で指定してください`,
+      status: dateCheck.status,
     };
   }
 
