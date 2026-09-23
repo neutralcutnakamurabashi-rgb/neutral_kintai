@@ -2,8 +2,27 @@
 
 import { Minus, Plus } from "lucide-react";
 
-import { minutesToDisplay } from "@/lib/corrections";
+import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+
+function minutesToTimeInputValue(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+function parseTimeInputValue(value: string): number | null {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
+  if (!match) return null;
+  const h = Number(match[1]);
+  const m = Number(match[2]);
+  if (Number.isNaN(h) || Number.isNaN(m) || m >= 60 || h >= 24) return null;
+  return h * 60 + m;
+}
+
+function clampMinutes(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
 
 type TimeAdjusterProps = {
   label: string;
@@ -30,9 +49,17 @@ export function TimeAdjuster({
   const showZeroShortcut = isDuration && min === 0;
 
   function adjust(delta: number) {
-    const next = Math.min(max, Math.max(min, valueMinutes + delta));
-    onChange(next);
+    onChange(clampMinutes(valueMinutes + delta, min, max));
   }
+
+  function applyMinutes(next: number) {
+    onChange(clampMinutes(next, min, max));
+  }
+
+  const inputClassName = cn(
+    "tabular-nums text-center font-semibold",
+    isKiosk ? "h-14 text-2xl" : "h-10 text-lg",
+  );
 
   return (
     <div
@@ -54,11 +81,40 @@ export function TimeAdjuster({
         >
           <Minus className="size-6" />
         </button>
-        <div className="min-w-[5rem] text-center">
-          <p className="text-3xl font-semibold text-foreground tabular-nums">
-            {minutesToDisplay(valueMinutes, isDuration)}
+        <div className="min-w-0 flex-1">
+          {isDuration ? (
+            <div className="relative">
+              <Input
+                type="number"
+                min={min}
+                max={max}
+                step={step}
+                value={valueMinutes}
+                onChange={(event) =>
+                  applyMinutes(Number(event.target.value) || 0)
+                }
+                className={cn(inputClassName, "pr-10")}
+                aria-label={`${label}（分）`}
+              />
+              <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-muted-foreground">
+                分
+              </span>
+            </div>
+          ) : (
+            <Input
+              type="time"
+              value={minutesToTimeInputValue(valueMinutes)}
+              onChange={(event) => {
+                const parsed = parseTimeInputValue(event.target.value);
+                if (parsed !== null) applyMinutes(parsed);
+              }}
+              className={inputClassName}
+              aria-label={label}
+            />
+          )}
+          <p className="mt-1 text-center text-[11px] text-muted-foreground">
+            直接入力 · ±{step}分
           </p>
-          <p className="mt-1 text-[11px] text-muted-foreground">±{step}分</p>
         </div>
         <button
           type="button"
