@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 
 import {
   createPaidLeaveGrant,
+  createPaidLeaveSelfUsage,
   createPaidLeaveUsage,
-  getPaidLeaveDetail,
   getPaidLeaveOverview,
 } from "@/lib/admin/paid-leave-service";
 import { getSession } from "@/lib/auth/session";
@@ -50,12 +50,20 @@ export async function POST(request: Request) {
   }
 
   if (body.type === "usage") {
-    const result = await createPaidLeaveUsage(session, {
-      employeeId: body.employeeId,
-      leaveDate: body.date,
-      days: body.days,
-      note: body.note,
-    });
+    const result =
+      session.role === "OWNER"
+        ? await createPaidLeaveUsage(session, {
+            employeeId: body.employeeId,
+            leaveDate: body.date,
+            days: body.days,
+            note: body.note,
+          })
+        : await createPaidLeaveSelfUsage(session, {
+            employeeId: body.employeeId,
+            leaveDate: body.date,
+            days: body.days,
+            note: body.note,
+          });
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.status });
     }

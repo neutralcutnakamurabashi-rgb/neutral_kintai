@@ -51,6 +51,16 @@ export function shiftWorkDateKey(dateKey: string, deltaDays: number): string {
   );
 }
 
+/** キオスクの有給取得登録: 過去30日〜未来90日 */
+export function isWithinKioskPaidLeaveWindow(
+  leaveDateKey: string,
+  todayKey = formatJstDateKey(new Date()),
+): boolean {
+  const minKey = shiftWorkDateKey(todayKey, -30);
+  const maxKey = shiftWorkDateKey(todayKey, 90);
+  return leaveDateKey >= minKey && leaveDateKey <= maxKey;
+}
+
 /** キオスクの修正申請で対象にできるのは本日と前日のみ */
 export function isWithinKioskCorrectionWindow(
   workDateKey: string,

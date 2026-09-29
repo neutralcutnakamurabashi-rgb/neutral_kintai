@@ -11,6 +11,7 @@ import {
   LogIn,
   LogOut,
   MapPin,
+  Palmtree,
   X,
 } from "lucide-react";
 
@@ -37,6 +38,7 @@ import type {
 } from "@/lib/kiosk/types";
 import { TimeAdjuster, ValueDiff } from "@/components/kiosk/correction-inputs";
 import { ReasonSelect } from "@/components/kiosk/reason-select";
+import { PaidLeaveScreen } from "@/components/kiosk/paid-leave-screen";
 import { TodayPunchLog } from "@/components/kiosk/today-punch-log";
 import type { CorrectionContext } from "@/lib/corrections/types";
 import type { KioskCorrectionDateOption } from "@/lib/corrections/service";
@@ -53,7 +55,8 @@ type Screen =
   | "missed-clockout"
   | "sales"
   | "sales-view"
-  | "correction-date";
+  | "correction-date"
+  | "paid-leave";
 
 const PIN_LENGTH = 4;
 
@@ -1007,6 +1010,18 @@ export default function KioskPage() {
               <p className="text-center text-[11px] text-muted-foreground">
                 本日・前日の出退勤・休憩を修正できます
               </p>
+              <button
+                type="button"
+                disabled={punching}
+                onClick={() => setScreen("paid-leave")}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-sky-300/40 bg-sky-50 px-4 py-4 text-sm font-medium text-sky-950 transition-colors hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Palmtree className="size-5" />
+                有給を取得する
+              </button>
+              <p className="text-center text-[11px] text-muted-foreground">
+                残数を確認して、半休・1日の取得を自分で登録できます
+              </p>
             </div>
 
             <button
@@ -1248,6 +1263,18 @@ export default function KioskPage() {
               })}
             </div>
           </div>
+        )}
+
+        {screen === "paid-leave" && selectedEmployee && pin && (
+          <PaidLeaveScreen
+            employeeId={selectedEmployee.id}
+            employeeName={selectedEmployee.fullName}
+            pin={pin}
+            onBack={() => setScreen("actions")}
+            onSuccess={(message) =>
+              showToast(selectedEmployee.fullName, message)
+            }
+          />
         )}
 
         {screen === "correction" && selectedEmployee && (

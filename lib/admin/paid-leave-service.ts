@@ -1,13 +1,12 @@
 import type { SessionUser } from "@/lib/auth/types";
 import { canAccessStore } from "@/lib/auth/access";
 import { computePaidLeaveBalance } from "@/lib/paid-leave/balance";
-import {
-  formatLeaveDaysShort,
-  parseLeaveUnit,
-} from "@/lib/paid-leave/format";
+import { registerPaidLeaveUsage } from "@/lib/paid-leave/register-usage";
+import { formatLeaveDaysShort, parseLeaveUnit } from "@/lib/paid-leave/format";
 import {
   formatJstDateKey,
   formatJstDateLabel,
+  isWithinKioskPaidLeaveWindow,
   parseWorkDate,
 } from "@/lib/time/dates";
 import { EMPLOYEE_ORDER_BY } from "@/lib/employee/sort-order";
@@ -298,73 +297,119 @@ export async function createPaidLeaveUsage(
   const dateCheck = validateDateKey(input.leaveDate, "取得日");
   if (!dateCheck.ok) return dateCheck;
 
-  const unit = parseLeaveUnit(String(input.days));
-  if (!unit) {
-    return { ok: false, error: "取得日数は1日または半休（0.5日）を選んでください", status: 400 };
-  }
-
-  const note = input.note?.trim() || null;
-  const balanceBefore = await computePaidLeaveBalance(input.employeeId);
-  if (balanceBefore < unit) {
-    return {
-      ok: false,
-      error: `残数が不足しています（残 ${formatLeaveDaysShort(balanceBefore)} / 取得 ${formatLeaveDaysShort(unit)}）`,
-      status: 400,
-    };
-  }
-
-  const existing = await prisma.paidLeave.findUnique({
-    where: {
-      employeeId_leaveDate: {
-        employeeId: input.employeeId,
-        leaveDate: parseWorkDate(dateCheck.dateKey),
-      },
+  const registered = await registerPaidLeaveUsage({
+    employeeId: input.employeeId,
+    leaveDateKey: dateCheck.dateKey,
+    days: input.days,
+    note: input.note,
+    audit: {
+      userId: reviewer.userId,
+      actorName: reviewer.displayName,
+      employeeDisplayName: access.employee.fullName,
     },
   });
-  if (existing) {
-    return { ok: false, error: "この日付の取得はすでに登録されています", status: 409 };
-  }
+  if (!registered.ok) return registered;
 
-  const workSession = await prisma.workSession.findUnique({
-    where: {
-      employeeId_workDate: {
-        employeeId: input.employeeId,
-        workDate: parseWorkDate(dateCheck.dateKey),
-      },
-    },
-    select: { id: true },
-  });
-
-  await prisma.$transaction(async (tx) => {
-    await tx.paidLeave.create({
-      data: {
-        employeeId: input.employeeId,
-        leaveDate: parseWorkDate(dateCheck.dateKey),
-        days: unit,
-        note,
-      },
-    });
-
-    await tx.auditLog.create({
-      data: {
-        userId: reviewer.userId,
-        actorName: reviewer.displayName,
-        action: "PAID_LEAVE_USAGE",
-        target: access.employee.fullName,
-        detail: `${dateCheck.dateKey} / ${formatLeaveDaysShort(unit)}${note ? ` / ${note}` : ""}`,
-      },
-    });
-  });
-
-  const balanceDays = await computePaidLeaveBalance(input.employeeId);
+  const unit = parseLeaveUnit(String(input.days)) ?? 1;
 
   return {
     ok: true,
     message: `${access.employee.fullName} の ${formatLeaveDaysShort(unit)} を登録しました`,
-    balanceDays,
-    warning: workSession
-      ? "同じ日に勤怠記録があります。内容を確認してください。"
-      : undefined,
+    balanceDays: registered.balanceDays,
+    warning: registered.warning,
+  };
+}
+
+async function resolveLinkedEmployeeId(
+  reviewer: SessionUser,
+): Promise<
+  | { ok: true; employeeId: string }
+  | { ok: false; error: string; status: number }
+> {
+  const user = await prisma.user.findUnique({
+    where: { id: reviewer.userId },
+    select: { employeeId: true },
+  });
+
+  if (!user?.employeeId) {
+    return {
+      ok: false,
+      error:
+        "ログインアカウントと従業員が紐づいていません。オーナーに連絡してください",
+      status: 403,
+    };
+  }
+
+  return { ok: true, employeeId: user.employeeId };
+}
+
+/** 店長など、管理画面から本人の有給取得のみ登録 */
+export async function createPaidLeaveSelfUsage(
+  reviewer: SessionUser,
+  input: {
+    employeeId: string;
+    leaveDate: string;
+    days: number;
+    note?: string | null;
+  },
+): Promise<
+  | { ok: true; message: string; balanceDays: number; warning?: string }
+  | { ok: false; error: string; status: number }
+> {
+  if (reviewer.role !== "MANAGER") {
+    return {
+      ok: false,
+      error: "本人の有給取得は店長アカウントからのみ登録できます",
+      status: 403,
+    };
+  }
+
+  const linked = await resolveLinkedEmployeeId(reviewer);
+  if (!linked.ok) return linked;
+
+  if (input.employeeId !== linked.employeeId) {
+    return {
+      ok: false,
+      error: "他の従業員の有給は登録できません。自分の取得のみ登録できます",
+      status: 403,
+    };
+  }
+
+  const access = await assertEmployeeAccess(reviewer, linked.employeeId);
+  if (!access.ok) return access;
+
+  const dateCheck = validateDateKey(input.leaveDate, "取得日");
+  if (!dateCheck.ok) return dateCheck;
+
+  if (!isWithinKioskPaidLeaveWindow(dateCheck.dateKey)) {
+    return {
+      ok: false,
+      error: "取得日は過去30日から未来90日の範囲で選んでください",
+      status: 400,
+    };
+  }
+
+  const registered = await registerPaidLeaveUsage({
+    employeeId: linked.employeeId,
+    leaveDateKey: dateCheck.dateKey,
+    days: input.days,
+    note: input.note?.trim() ? input.note.trim() : "管理画面（本人申請）",
+    audit: {
+      userId: reviewer.userId,
+      actorName: reviewer.displayName,
+      action: "PAID_LEAVE_USAGE_SELF",
+      employeeDisplayName: access.employee.fullName,
+    },
+  });
+  if (!registered.ok) return registered;
+
+  const unit = parseLeaveUnit(String(input.days)) ?? 1;
+
+  return {
+    ok: true,
+    message: `${formatJstDateLabel(dateCheck.dateKey)}の${formatLeaveDaysShort(unit)}を登録しました（残 ${formatLeaveDaysShort(registered.balanceDays)}）`,
+    balanceDays: registered.balanceDays,
+    warning: registered.warning,
   };
 }
 

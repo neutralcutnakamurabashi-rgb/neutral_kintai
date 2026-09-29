@@ -2,7 +2,7 @@ import type { CorrectionStatus, Prisma } from "@prisma/client";
 
 import { canAccessStore } from "@/lib/auth/access";
 import type { SessionUser } from "@/lib/auth/types";
-import { verifyPin } from "@/lib/auth/password";
+import { verifyKioskEmployee } from "@/lib/kiosk/verify-employee";
 import type { CorrectionField, CorrectionReasonId } from "@/lib/corrections";
 import {
   correctionFieldLabel,
@@ -114,28 +114,6 @@ function latestApprovedBreakMinutes(
 ): number | undefined {
   return [...approved].reverse().find((item) => item.field === "BREAK")
     ?.afterMinutes;
-}
-
-async function verifyKioskEmployee(employeeId: string, pin: string) {
-  const employee = await prisma.employee.findUnique({
-    where: { id: employeeId },
-    select: {
-      id: true,
-      name: true,
-      pinHash: true,
-      isActive: true,
-      role: true,
-    },
-  });
-
-  if (!employee || !employee.isActive) {
-    return null;
-  }
-
-  const valid = await verifyPin(pin, employee.pinHash);
-  if (!valid) return null;
-
-  return employee;
 }
 
 async function resolveSessionStoreId(

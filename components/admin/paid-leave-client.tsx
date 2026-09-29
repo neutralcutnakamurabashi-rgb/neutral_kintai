@@ -39,11 +39,17 @@ export function PaidLeaveClient({
   periodLabel,
   isOwner,
   initialEmployeeId,
+  selfEmployeeId = null,
+  selfUsageMinDate,
+  selfUsageMaxDate,
 }: {
   overview: PaidLeaveEmployeeOverview[];
   periodLabel: string;
   isOwner: boolean;
   initialEmployeeId?: string | null;
+  selfEmployeeId?: string | null;
+  selfUsageMinDate?: string;
+  selfUsageMaxDate?: string;
 }) {
   const router = useRouter();
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string | null>(
@@ -64,6 +70,14 @@ export function PaidLeaveClient({
   const [usageDate, setUsageDate] = useState(todayKey());
   const [usageDays, setUsageDays] = useState("1");
   const [usageNote, setUsageNote] = useState("");
+
+  const canRegisterSelfUsage = !isOwner && Boolean(selfEmployeeId);
+
+  useEffect(() => {
+    if (canRegisterSelfUsage && selfEmployeeId) {
+      setSelectedEmployeeId(selfEmployeeId);
+    }
+  }, [canRegisterSelfUsage, selfEmployeeId]);
 
   useEffect(() => {
     if (!selectedEmployeeId) {
@@ -146,8 +160,8 @@ export function PaidLeaveClient({
     }
   }
 
-  async function submitUsage() {
-    if (!selectedEmployeeId) return;
+  async function submitUsage(targetEmployeeId: string) {
+    if (!targetEmployeeId) return;
     setSubmitting(true);
     setError(null);
     setMessage(null);
@@ -159,7 +173,7 @@ export function PaidLeaveClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           type: "usage",
-          employeeId: selectedEmployeeId,
+          employeeId: targetEmployeeId,
           date: usageDate,
           days: Number(usageDays),
           note: usageNote || null,
@@ -217,7 +231,13 @@ export function PaidLeaveClient({
   return (
     <AdminShell
       title="有給管理"
-      description="付与・取得・残数の管理（GAS連携は未対応）"
+      description={
+        isOwner
+          ? "付与・取得・残数の管理（GAS連携は未対応）"
+          : canRegisterSelfUsage
+            ? "残数の確認と、自分の有給取得の登録ができます"
+            : "付与・取得・残数の閲覧（登録はオーナーのみ）"
+      }
       periodLabel={periodLabel}
     >
       <div className="space-y-6">
@@ -419,7 +439,9 @@ export function PaidLeaveClient({
                     <Button
                       type="button"
                       disabled={submitting}
-                      onClick={() => void submitUsage()}
+                      onClick={() =>
+                        void submitUsage(selectedEmployeeId ?? "")
+                      }
                     >
                       取得を登録
                     </Button>
@@ -428,7 +450,55 @@ export function PaidLeaveClient({
               </div>
             )}
 
-            {!isOwner && (
+            {canRegisterSelfUsage && selfEmployeeId && (
+              <SectionBlock title="自分の有給取得を登録">
+                <div className="space-y-4 rounded-xl border border-primary/20 bg-primary/5 p-4 ring-1 ring-foreground/10">
+                  <p className="text-xs text-muted-foreground">
+                    登録すると一覧・月次勤怠に反映されます。取り消しが必要な場合はオーナーへ連絡してください。
+                  </p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="space-y-1 text-xs">
+                      <span className="text-muted-foreground">取得日</span>
+                      <Input
+                        type="date"
+                        value={usageDate}
+                        min={selfUsageMinDate}
+                        max={selfUsageMaxDate}
+                        onChange={(e) => setUsageDate(e.target.value)}
+                      />
+                    </label>
+                    <label className="space-y-1 text-xs">
+                      <span className="text-muted-foreground">種別</span>
+                      <select
+                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
+                        value={usageDays}
+                        onChange={(e) => setUsageDays(e.target.value)}
+                      >
+                        <option value="1">1日</option>
+                        <option value="0.5">半休（0.5日）</option>
+                      </select>
+                    </label>
+                  </div>
+                  <label className="block space-y-1 text-xs">
+                    <span className="text-muted-foreground">メモ（任意）</span>
+                    <Input
+                      value={usageNote}
+                      onChange={(e) => setUsageNote(e.target.value)}
+                      placeholder="例: 私用"
+                    />
+                  </label>
+                  <Button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void submitUsage(selfEmployeeId)}
+                  >
+                    自分の取得を登録
+                  </Button>
+                </div>
+              </SectionBlock>
+            )}
+
+            {!isOwner && !canRegisterSelfUsage && (
               <p className="text-sm text-muted-foreground">
                 付与・取得の登録はオーナーのみ実行できます。閲覧のみ可能です。
               </p>
