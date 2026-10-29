@@ -50,6 +50,7 @@ type Screen =
   | "employees"
   | "pin"
   | "actions"
+  | "second-break"
   | "move-store"
   | "correction"
   | "missed-clockout"
@@ -308,6 +309,14 @@ export default function KioskPage() {
 
   function isPunchAllowed(type: KioskPunchType): boolean {
     return allowedPunchTypes.includes(type);
+  }
+
+  function requestBreakStart() {
+    if (todayLog && todayLog.completedBreakCount >= 1) {
+      setScreen("second-break");
+      return;
+    }
+    void handlePunch("BREAK_START");
   }
 
   const canEnterSales = Boolean(todayLog?.entries.length);
@@ -949,7 +958,7 @@ export default function KioskPage() {
                 label="休憩開始"
                 tone="amber"
                 disabled={punching || !isPunchAllowed("BREAK_START")}
-                onClick={() => void handlePunch("BREAK_START")}
+                onClick={requestBreakStart}
               />
               <ActionButton
                 icon={Coffee}
@@ -1040,6 +1049,57 @@ export default function KioskPage() {
               キャンセル
             </button>
             </div>
+          </div>
+        )}
+
+        {screen === "second-break" && selectedEmployee && (
+          <div className="mx-auto flex w-full max-w-lg flex-1 flex-col items-center justify-center">
+            <p className="text-center text-sm text-muted-foreground">
+              {selectedEmployee.fullName}
+            </p>
+            <h2 className="mt-3 text-center text-xl font-semibold">
+              今日は休憩を終えています
+            </h2>
+            <p className="mt-2 text-center text-sm text-muted-foreground">
+              今日の仕事を終えるなら退勤です。
+            </p>
+
+            <button
+              type="button"
+              disabled={punching}
+              onClick={() => {
+                setScreen("actions");
+                void handlePunch("CLOCK_OUT");
+              }}
+              className="mt-8 flex w-full flex-col items-center justify-center gap-1 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-8 text-rose-950 shadow-sm transition-all active:scale-[0.98] disabled:opacity-50"
+            >
+              <LogOut className="size-7 text-rose-700" />
+              <span className="text-lg font-semibold">退勤する</span>
+              <span className="text-xs font-normal text-rose-900/80">
+                押すと今日の出勤は終わり、出勤ボタンでは戻せません
+              </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={punching}
+              onClick={() => {
+                setScreen("actions");
+                void handlePunch("BREAK_START");
+              }}
+              className="mt-3 w-full rounded-xl border border-border bg-card px-4 py-4 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50"
+            >
+              まだ働く。休憩だけ取る
+            </button>
+
+            <button
+              type="button"
+              disabled={punching}
+              onClick={() => setScreen("actions")}
+              className="mt-4 text-sm text-muted-foreground hover:text-foreground"
+            >
+              戻る
+            </button>
           </div>
         )}
 

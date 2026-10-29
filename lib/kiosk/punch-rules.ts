@@ -10,6 +10,27 @@ export type PunchValidationContext = {
   openMoveToStoreId: string | null;
 };
 
+/** 休憩開始のあとに休憩終了がある組の数。2回目の確認に使う。 */
+export function countCompletedBreaks(
+  entries: Array<{ type: string }>,
+): number {
+  let open = false;
+  let completed = 0;
+
+  for (const entry of entries) {
+    if (entry.type === "BREAK_START") {
+      open = true;
+      continue;
+    }
+    if (entry.type === "BREAK_END" && open) {
+      completed += 1;
+      open = false;
+    }
+  }
+
+  return completed;
+}
+
 export function buildPunchContext(
   entries: TimeEntryInput[],
 ): PunchValidationContext {

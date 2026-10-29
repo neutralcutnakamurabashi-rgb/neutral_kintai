@@ -8,6 +8,7 @@ import type { KioskPunchType } from "@/lib/kiosk/types";
 import { loadTodayTimeEntries } from "@/lib/kiosk/load-today-entries";
 import {
   buildPunchContext,
+  countCompletedBreaks,
   getAllowedPunchTypes,
 } from "@/lib/kiosk/punch-rules";
 import {
@@ -32,6 +33,7 @@ export type KioskTodayLog = {
   statusLabel: string;
   entries: KioskTodayLogEntry[];
   allowedPunchTypes: KioskPunchType[];
+  completedBreakCount: number;
   alert?: string;
   todaySales?: {
     amount: number;
@@ -158,6 +160,7 @@ export async function getKioskTodayLog(
       statusLabel: statusLabel(status),
       entries: logEntries,
       allowedPunchTypes,
+      completedBreakCount: countCompletedBreaks(rawEntries),
       alert: buildAlert(status),
       todaySales: todaySales
         ? {
