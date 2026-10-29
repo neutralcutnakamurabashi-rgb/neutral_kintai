@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { AdminShell, SectionBlock } from "@/components/layout/admin-shell";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { PersonalSalesShareHint } from "@/components/admin/personal-sales-share-hint";
 import { SalesSyncButton } from "@/components/admin/sales-sync-button";
 import { StoreSalesOverview } from "@/components/admin/store-sales-overview";
 import type { AdminSalesManagementRow } from "@/lib/admin/types";
@@ -71,6 +72,7 @@ export function SalesClient({
           <p className="text-xs text-muted-foreground">
             締め期間 {periodStart} 〜 {periodEnd} の Neon データです。個人売上シートを直した場合は「売上を同期」で取り込んでください。行をクリックすると売上詳細を開きます。
           </p>
+          <PersonalSalesShareHint serviceAccountEmail={serviceAccountEmail} />
 
           <div className="flex items-center gap-2">
             <Link
