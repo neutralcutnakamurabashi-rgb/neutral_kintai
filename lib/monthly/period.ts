@@ -111,6 +111,11 @@ export function shiftPayrollPeriod(
   return getPayrollPeriodContainingDate(shiftedKey);
 }
 
+/** 締め終了日が日本時間の今日より前なら、その期間は確定してよい */
+export function isClosingPeriodEnded(endDate: Date, todayKey: string): boolean {
+  return formatJstDateKey(endDate) < todayKey;
+}
+
 /** 本日が属する給与締め期間（21日〜翌20日） */
 export function getCurrentPayrollPeriod(
   todayKey = formatJstDateKey(new Date()),

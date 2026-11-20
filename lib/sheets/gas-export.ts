@@ -14,6 +14,7 @@ import {
   gasSheetPayrollDecimalTotalsRange,
   gasSheetDataEndRow,
   GAS_SHEET_DATA_START_ROW,
+  quoteSheetName,
 } from "@/lib/sheets/layout";
 
 async function ensureSheetTab(
@@ -361,4 +362,82 @@ export async function exportGasSheets(
   }
 
   return { syncedEmployees, skippedNoSheetName, skippedNoRows };
+}
+
+/** 次の期間の給与シートタブを用意する。既にあれば何もしない。 */
+export async function ensurePeriodSheetTab(
+  spreadsheetId: string,
+  tabName: string,
+  sourceTabName?: string,
+): Promise<string> {
+  const sheets = getSheetsClient();
+  const spreadsheet = await sheets.spreadsheets.get({ spreadsheetId });
+  const existing = spreadsheet.data.sheets ?? [];
+
+  if (existing.some((sheet) => sheet.properties?.title === tabName)) {
+    return `タブ「${tabName}」は既にあります`;
+  }
+
+  const source = sourceTabName
+    ? existing.find((sheet) => sheet.properties?.title === sourceTabName)
+    : undefined;
+  const sourceSheetId = source?.properties?.sheetId;
+
+  if (sourceSheetId != null) {
+    const duplicated = await sheets.spreadsheets.batchUpdate({
+      spreadsheetId,
+      requestBody: {
+        requests: [
+          {
+            duplicateSheet: {
+              sourceSheetId,
+              newSheetName: tabName,
+            },
+          },
+        ],
+      },
+    });
+
+    const duplicatedId =
+      duplicated.data.replies?.[0]?.duplicateSheet?.properties?.sheetId;
+    if (duplicatedId == null) {
+      throw new Error(`タブ「${tabName}」を複製できませんでした`);
+    }
+
+    await sheets.spreadsheets.batchUpdate({
+      spreadsheetId,
+      requestBody: {
+        requests: [
+          {
+            updateSheetProperties: {
+              properties: { sheetId: duplicatedId, title: tabName },
+              fields: "title",
+            },
+          },
+        ],
+      },
+    });
+
+    await sheets.spreadsheets.values.clear({
+      spreadsheetId,
+      range: `${quoteSheetName(tabName)}!I2:J200`,
+    });
+
+    return `次の期間のタブ「${tabName}」を、「${sourceTabName}」から作りました`;
+  }
+
+  await sheets.spreadsheets.batchUpdate({
+    spreadsheetId,
+    requestBody: {
+      requests: [
+        {
+          addSheet: {
+            properties: { title: tabName },
+          },
+        },
+      ],
+    },
+  });
+
+  return `次の期間のタブ「${tabName}」を空で作りました。元の期間タブが無かったためです`;
 }

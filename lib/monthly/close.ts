@@ -47,11 +47,17 @@ async function getOpenPeriod(): Promise<ClosingPeriod & { id: string }> {
 }
 
 export async function closeMonthlyPeriod(
-  reviewer: SessionUser,
+  reviewer: SessionUser | { system: true },
 ): Promise<CloseMonthlyResult> {
-  if (!(await hasAdminPermission(reviewer, "MONTHLY_CLOSE"))) {
-    return permissionDenied("月次確定");
+  if (!("system" in reviewer)) {
+    if (!(await hasAdminPermission(reviewer, "MONTHLY_CLOSE"))) {
+      return permissionDenied("月次確定");
+    }
   }
+
+  const actor = "system" in reviewer
+    ? { userId: null, displayName: "自動確定" }
+    : { userId: reviewer.userId, displayName: reviewer.displayName };
 
   let period: ClosingPeriod & { id: string };
   try {
@@ -127,7 +133,7 @@ export async function closeMonthlyPeriod(
       data: {
         status: "CLOSED",
         closedAt: new Date(),
-        closedById: reviewer.userId,
+        closedById: actor.userId,
       },
     });
 
@@ -173,8 +179,8 @@ export async function closeMonthlyPeriod(
 
     await tx.auditLog.create({
       data: {
-        userId: reviewer.userId,
-        actorName: reviewer.displayName,
+        userId: actor.userId,
+        actorName: actor.displayName,
         action: "MONTHLY_CLOSED",
         target: period.label,
         detail: `${employees.length}名分を確定`,
@@ -236,8 +242,8 @@ export async function closeMonthlyPeriod(
 
         await prisma.auditLog.create({
           data: {
-            userId: reviewer.userId,
-            actorName: reviewer.displayName,
+            userId: actor.userId,
+            actorName: actor.displayName,
             action: "GAS_SYNCED",
             target: period.label,
             detail: gasDetail,

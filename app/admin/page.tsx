@@ -13,7 +13,9 @@ import {
   SectionBlock,
   StatCard,
 } from "@/components/layout/admin-shell";
+import { AutoCloseNotice } from "@/components/admin/auto-close-notice";
 import { UnclosedSessionsAlert } from "@/components/admin/unclosed-sessions-alert";
+import { getAutoCloseNotice } from "@/lib/monthly/auto-close";
 import { statusLabel, statusVariant } from "@/lib/attendance/status";
 import { formatSalesYen } from "@/lib/sales/format";
 import { buildSalesSheetTabName } from "@/lib/sales/tab-name";
@@ -27,6 +29,9 @@ export default async function AdminDashboardPage() {
     getDashboardData(session),
     getUnclosedSessions(session),
   ]);
+  const autoCloseNotice = await getAutoCloseNotice(
+    period.status === "open" ? period.label : null,
+  );
   const salesTabName = buildSalesSheetTabName(period.startDate);
   // 売上・勤務状況の閲覧は店長も全店舗分を見られる（2026-07-04）。
   // 個人情報詳細への遷移・売上同期の実行操作だけオーナー限定のまま。
@@ -53,6 +58,7 @@ export default async function AdminDashboardPage() {
       }
     >
       <div className="space-y-8">
+        <AutoCloseNotice notice={autoCloseNotice} />
         <UnclosedSessionsAlert sessions={unclosedSessions} />
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

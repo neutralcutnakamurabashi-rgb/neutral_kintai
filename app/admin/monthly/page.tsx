@@ -15,7 +15,9 @@ import {
   SectionBlock,
   StatCard,
 } from "@/components/layout/admin-shell";
+import { AutoCloseNotice } from "@/components/admin/auto-close-notice";
 import { MonthlyCloseAlerts } from "@/components/admin/monthly-close-alerts";
+import { getAutoCloseNotice } from "@/lib/monthly/auto-close";
 import { MonthlyCloseButton } from "@/components/admin/monthly-close-button";
 import { MonthlyGasSyncButton } from "@/components/admin/monthly-gas-sync-button";
 import { MonthlySpreadsheetForm } from "@/components/admin/monthly-spreadsheet-form";
@@ -43,6 +45,9 @@ export default async function MonthlyPage() {
       getAdminPermissions(session),
     ]);
   const hasSpreadsheetUrl = !!period.gasSpreadsheetId;
+  const autoCloseNotice = await getAutoCloseNotice(
+    period.status === "open" ? period.label : null,
+  );
   const lastClosedPeriod = await prisma.monthlyClose.findFirst({
     where: { status: "CLOSED" },
     orderBy: { endDate: "desc" },
@@ -95,6 +100,14 @@ export default async function MonthlyPage() {
           />
         </div>
 
+        <AutoCloseNotice
+          notice={
+            autoCloseNotice
+              ? { ...autoCloseNotice, href: undefined, actionLabel: undefined }
+              : null
+          }
+        />
+
         <MonthlyCloseAlerts
           pendingCorrections={pendingCorrections}
           pendingCorrectionsGlobal={pendingCorrectionsGlobal}
@@ -111,7 +124,9 @@ export default async function MonthlyPage() {
           <CardContent className="space-y-2 text-sm text-muted-foreground">
             <p>1. 給与ファイルをコピー → サービスアカウントに編集者共有 → URL を貼り付けて保存</p>
             <p>2. 店長が申請漏れ・打刻ミスを確定前に対応</p>
-            <p>3. 店長またはオーナーが内容を確認 → 確定ボタン</p>
+            <p>
+              3. 毎朝9時（日本時間）に、終わった期間を自動で確定します。承認待ちや退勤未入力があると止まり、この画面に理由が出ます。手動の確定ボタンも使えます
+            </p>
             <p>4. Google スプレッドシート（GAS給与）へ自動書き込み</p>
             <p>
               5. アプリの{" "}
