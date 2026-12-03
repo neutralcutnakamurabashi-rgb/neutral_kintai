@@ -7,6 +7,7 @@ import {
   BarChart3,
   Building2,
   CalendarDays,
+  ClipboardList,
   ClipboardCheck,
   FileSpreadsheet,
   History,
@@ -41,6 +42,7 @@ const navItems = [
   { href: "/admin/monthly", label: "月次勤怠", icon: BarChart3 },
   { href: "/admin/payroll", label: "給与計算", icon: Wallet },
   { href: "/admin/sales", label: "売上管理", icon: TrendingUp },
+  { href: "/admin/register-sales", label: "売上登録管理", icon: ClipboardList, ownerOnly: true },
   {
     href: OWNER_DASHBOARD_URL,
     label: "経営レポート",

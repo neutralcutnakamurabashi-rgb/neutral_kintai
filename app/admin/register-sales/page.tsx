@@ -1,0 +1,130 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+
+import { AdminShell, DataTable, SectionBlock, StatCard } from "@/components/layout/admin-shell";
+import { requireAdminSession } from "@/lib/admin/context";
+import { getRegisterSales, registerSalesFilters } from "@/lib/admin/register-sales";
+import { formatJstDateKey, formatJstTime } from "@/lib/time/dates";
+
+const registerUrl = "https://neutral-sales-prototype.neutral-5856.chatgpt.site/";
+const fieldClass = "min-h-10 rounded-md border border-input bg-background px-2 text-sm";
+const linkClass = "rounded-md border border-input bg-background px-3 py-2 text-sm hover:bg-muted";
+const yen = (value: number) => "¥" + value.toLocaleString("ja-JP");
+const count = (value: number, unit: string) => value.toLocaleString("ja-JP") + unit;
+const statusLabels: Record<string, string> = { active: "登録済み", cancelled: "取消", canceled: "取消", voided: "取消" };
+
+export default async function RegisterSalesPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const session = await requireAdminSession();
+  if (session.role !== "OWNER") redirect("/admin");
+
+  const filters = registerSalesFilters(await searchParams);
+  const data = await getRegisterSales(filters).catch((error: unknown) => {
+    console.error("Unable to load register sales", error instanceof Error ? error.name : "Unknown");
+    return null;
+  });
+  const formValue = (value: string, options: { id: string }[]) =>
+    options.some(({ id }) => id === value) ? value : "";
+  const pageHref = (page: number) => "/admin/register-sales?" + new URLSearchParams({
+    from: filters.from, through: filters.through, store: filters.store, staff: filters.staff, page: String(page),
+  });
+
+  return (
+    <AdminShell
+      title="売上登録管理"
+      periodLabel={`${filters.from} 〜 ${filters.through}`}
+      actions={
+        <>
+          <Link href={registerUrl} target="_blank" rel="noreferrer" className={linkClass}>売上登録を開く</Link>
+          <Link href={registerUrl + "device-admin"} target="_blank" rel="noreferrer" className={linkClass}>端末設定</Link>
+        </>
+      }
+    >
+      <div className="space-y-6">
+        <form action="/admin/register-sales" method="get" className="flex flex-wrap items-end gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+          <label className="grid gap-1 text-sm">開始日<input type="date" name="from" required defaultValue={filters.from} className={fieldClass} /></label>
+          <label className="grid gap-1 text-sm">終了日<input type="date" name="through" required defaultValue={filters.through} className={fieldClass} /></label>
+          <label className="grid gap-1 text-sm">店舗
+            <select name="store" defaultValue={formValue(filters.store, data?.stores ?? [])} className={fieldClass}>
+              <option value="">全店舗</option>
+              {data?.stores.map((store) => <option key={store.id} value={store.id}>{store.label}</option>)}
+            </select>
+          </label>
+          <label className="grid gap-1 text-sm">担当者
+            <select name="staff" defaultValue={formValue(filters.staff, data?.staff ?? [])} className={fieldClass}>
+              <option value="">全担当者</option>
+              {data?.staff.map((staff) => <option key={staff.id} value={staff.id}>{staff.label}</option>)}
+            </select>
+          </label>
+          <button type="submit" className="min-h-10 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground">表示</button>
+        </form>
+
+        {!filters.validRange ? <p role="alert">開始日から終了日までを、366日以内で指定してください。</p>
+          : !data ? <p role="alert">売上登録データを取得できませんでした。時間をおいて再読み込みしてください。</p>
+          : data.tooMany ? <p role="alert">対象の会計が多いため、期間を短くするか店舗を選択してください。</p>
+          : (
+            <>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <StatCard label={filters.staff ? "担当分売上" : "売上合計"} value={yen(data.totals.total)} />
+                <StatCard label="客数" value={count(data.totals.customers, "人")} />
+                <StatCard label="会計件数" value={count(data.totals.receipts, "件")} />
+              </div>
+              {data.matches ? (
+                <>
+                  <SectionBlock title="店舗別の集計">
+                    <DataTable headers={["店舗", "売上", "客数", "会計件数"]} rows={data.storeTotals.map((store) => [
+                      store.label, yen(store.total), count(store.customers, "人"), count(store.receipts, "件"),
+                    ])} />
+                  </SectionBlock>
+                  <SectionBlock title="店舗・担当者別の集計">
+                    <DataTable headers={["店舗", "担当者", "担当分売上", "担当客数", "関わった会計"]} rows={data.staffTotals.map((entry) => [
+                      entry.store.label, entry.staff.label, yen(entry.total), count(entry.customers, "人"), count(entry.receipts, "件"),
+                    ])} />
+                  </SectionBlock>
+                  <SectionBlock title="会計明細">
+                    <p className="text-sm text-muted-foreground">登録時刻は日本時間です。複数の担当者がいる会計は、会計全体と担当分を表示します。</p>
+                    <DataTable headers={["登録日時", "店舗", "担当者", "メニュー・追加", "性別・年代", "決済", "金額", "客数・状態"]} rows={data.receipts.map(({ receipt, total, customers }) => [
+                      <div key="time" className="whitespace-nowrap">
+                        {formatJstDateKey(receipt.time)} {formatJstTime(receipt.time)}
+                        <details className="mt-1 text-xs text-muted-foreground">
+                          <summary>会計ID</summary>
+                          <span className="break-all whitespace-normal">{receipt.id}</span>
+                        </details>
+                      </div>,
+                      receipt.store.label,
+                      <ul key="staff" className="min-w-28">{receipt.staff.map((staff) => (
+                        <li key={staff.id}>{staff.label} · {yen(staff.total)} · {count(staff.customers, "人")}</li>
+                      ))}</ul>,
+                      <ul key="items" className="min-w-32">{receipt.items.map((item) => (
+                        <li key={item.id}>{item.label} · {yen(item.price)} × {item.quantity}</li>
+                      ))}</ul>,
+                      <ul key="customers" className="min-w-28">{receipt.customers.map((person, index) => (
+                        <li key={index}>
+                          {[person.staffName, receipt.items.find((item) => item.id === person.menuId)?.label, person.gender, person.age,
+                            person.extraCount ? `追加 × ${person.extraCount}` : null].filter(Boolean).join(" · ")}
+                        </li>
+                      ))}</ul>,
+                      receipt.payment,
+                      <div key="total" className="whitespace-nowrap">
+                        {yen(total)}
+                        {filters.staff && <p className="text-xs text-muted-foreground">会計全体 {yen(receipt.total)}</p>}
+                      </div>,
+                      `${count(customers, "人")} · ${statusLabels[receipt.status] ?? receipt.status}`,
+                    ])} />
+                    <div className="flex flex-wrap items-center gap-3 text-sm">
+                      {data.page > 1 && <Link className={linkClass} href={pageHref(data.page - 1)}>前のページ</Link>}
+                      <span>{data.page} / {data.pageCount} ページ · {count(data.matches, "件")}</span>
+                      {data.page < data.pageCount && <Link className={linkClass} href={pageHref(data.page + 1)}>次のページ</Link>}
+                    </div>
+                  </SectionBlock>
+                </>
+              ) : <p className="rounded-xl bg-card p-4 text-sm text-muted-foreground">選択した条件の会計はありません。</p>}
+            </>
+          )}
+      </div>
+    </AdminShell>
+  );
+}
