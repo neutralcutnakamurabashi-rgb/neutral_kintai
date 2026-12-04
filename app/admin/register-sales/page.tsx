@@ -21,7 +21,8 @@ export default async function RegisterSalesPage({
   const session = await requireAdminSession();
   if (session.role !== "OWNER") redirect("/admin");
 
-  const filters = registerSalesFilters(await searchParams);
+  const params = await searchParams;
+  const filters = registerSalesFilters(params);
   const data = await getRegisterSales(filters).catch((error: unknown) => {
     console.error("Unable to load register sales", error instanceof Error ? error.name : "Unknown");
     return null;
@@ -44,6 +45,7 @@ export default async function RegisterSalesPage({
       }
     >
       <div className="space-y-6">
+        {params.saved === "1" && <p role="status" className="rounded-xl bg-card p-3 text-sm">会計を修正しました。</p>}
         <form action="/admin/register-sales" method="get" className="flex flex-wrap items-end gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
           <label className="grid gap-1 text-sm">開始日<input type="date" name="from" required defaultValue={filters.from} className={fieldClass} /></label>
           <label className="grid gap-1 text-sm">終了日<input type="date" name="through" required defaultValue={filters.through} className={fieldClass} /></label>
@@ -86,7 +88,7 @@ export default async function RegisterSalesPage({
                   </SectionBlock>
                   <SectionBlock title="会計明細">
                     <p className="text-sm text-muted-foreground">登録時刻は日本時間です。複数の担当者がいる会計は、会計全体と担当分を表示します。</p>
-                    <DataTable headers={["登録日時", "店舗", "担当者", "メニュー・追加", "性別・年代", "決済", "金額", "客数・状態"]} rows={data.receipts.map(({ receipt, total, customers }) => [
+                    <DataTable headers={["登録日時", "店舗", "担当者", "メニュー・追加", "性別・年代", "決済", "金額", "客数・状態", "操作"]} rows={data.receipts.map(({ receipt, total, customers }) => [
                       <div key="time" className="whitespace-nowrap">
                         {formatJstDateKey(receipt.time)} {formatJstTime(receipt.time)}
                         <details className="mt-1 text-xs text-muted-foreground">
@@ -113,6 +115,9 @@ export default async function RegisterSalesPage({
                         {filters.staff && <p className="text-xs text-muted-foreground">会計全体 {yen(receipt.total)}</p>}
                       </div>,
                       `${count(customers, "人")} · ${statusLabels[receipt.status] ?? receipt.status}`,
+                      receipt.status === "active" && (
+                        <Link key="edit" className={linkClass + " inline-block whitespace-nowrap"} href={`/admin/register-sales/${encodeURIComponent(receipt.id)}/edit`}>修正</Link>
+                      ),
                     ])} />
                     <div className="flex flex-wrap items-center gap-3 text-sm">
                       {data.page > 1 && <Link className={linkClass} href={pageHref(data.page - 1)}>前のページ</Link>}

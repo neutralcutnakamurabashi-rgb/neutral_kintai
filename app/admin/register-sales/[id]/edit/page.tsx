@@ -1,0 +1,30 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+
+import { AdminShell } from "@/components/layout/admin-shell";
+import { RegisterSaleEditForm } from "@/components/admin/register-sale-edit-form";
+import { requireAdminSession } from "@/lib/admin/context";
+import { getRegisterSaleForEdit } from "@/lib/admin/register-sale-edit";
+import { formatJstDateKey, formatJstTime } from "@/lib/time/dates";
+import { saveRegisterSale } from "./actions";
+
+export default async function RegisterSaleEditPage({ params }: { params: Promise<{ id: string }> }) {
+  const session = await requireAdminSession();
+  if (session.role !== "OWNER") redirect("/admin");
+  const { id } = await params;
+  const data = await getRegisterSaleForEdit(id);
+  if (!data) notFound();
+  const { registeredAt, ...model } = data;
+  const day = formatJstDateKey(registeredAt);
+  const list = "/admin/register-sales?" + new URLSearchParams({ from: day, through: day });
+
+  return (
+    <AdminShell title="会計を修正">
+      <div className="max-w-4xl space-y-4">
+        <Link href={list} className="text-sm underline">会計一覧に戻る</Link>
+        <p className="text-sm">登録日時 {day} {formatJstTime(registeredAt)} · 修正前の金額 ¥{data.total.toLocaleString("ja-JP")}</p>
+        <RegisterSaleEditForm action={saveRegisterSale.bind(null, id)} model={model} />
+      </div>
+    </AdminShell>
+  );
+}

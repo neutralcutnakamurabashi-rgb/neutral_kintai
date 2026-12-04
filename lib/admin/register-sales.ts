@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { formatJstDateKey, getJstDayBounds } from "@/lib/time/dates";
 
-const existingStores = [
+export const registerStores = [
   { id: "nakamurabashi", label: "中村橋店" },
   { id: "fujimidai", label: "富士見台店" },
   { id: "sakuradai", label: "桜台店" },
@@ -12,10 +12,11 @@ const existingStores = [
 const receiptLimit = 50_000;
 export const receiptPageSize = 50;
 
-type Choice = { id: string; label: string };
+export type Choice = { id: string; label: string };
 type Item = Choice & { quantity: number; price: number; kind?: "base" | "extra" };
-type Customer = { staffId?: string; staffName?: string; menuId?: string; extraCount?: number; age: string; gender: string };
-type Sale = {
+export type Customer = { staffId?: string; staffName?: string; menuId?: string; extraCount?: number; age: string; gender: string };
+export type RegisterSale = {
+  storeId?: string;
   storeName?: string;
   total: number;
   payment: string;
@@ -29,7 +30,7 @@ type Sale = {
   menu?: Omit<Item, "quantity">;
   addon?: Omit<Item, "quantity"> | null;
 };
-type ReceiptRow = { id: string; store_id: string; staff_id: string; registered_at: Date; sale_json: Sale };
+type ReceiptRow = { id: string; store_id: string; staff_id: string; registered_at: Date; sale_json: RegisterSale };
 type StaffPortion = Choice & { total: number; customers: number };
 
 type Search = Record<string, string | string[] | undefined>;
@@ -170,7 +171,7 @@ export async function getRegisterSales(filters: ReturnType<typeof registerSalesF
     ORDER BY registered_at DESC, id DESC
     LIMIT ${receiptLimit + 1}
   ` : [];
-  const stores = new Map(existingStores.map((store) => [store.id, store]));
+  const stores = new Map(registerStores.map((store) => [store.id, store]));
   const staff = new Map(roster.map((person) => [person.id, person]));
   if (rows.length <= receiptLimit) {
     for (const row of rows) {
