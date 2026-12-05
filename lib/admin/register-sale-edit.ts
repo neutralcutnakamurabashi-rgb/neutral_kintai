@@ -26,7 +26,8 @@ type SaleRow = {
   sale_json: RegisterSale;
 };
 type CustomerDraft = { staffId: string; menuId: string; gender: string; age: string; extraCount: number };
-type SaleEdit = { storeId: string; payment: string; reason: string; revision: string; customers: CustomerDraft[] };
+type SaleChange = { reason: string; revision: string };
+type SaleEdit = SaleChange & { storeId: string; payment: string; customers: CustomerDraft[] };
 
 async function roster(db: Prisma.TransactionClient) {
   return db.$queryRaw<Choice[]>`
@@ -78,19 +79,41 @@ export async function getRegisterSaleForEdit(id: string) {
   return { ...editModel(row, people), registeredAt: row.registered_at };
 }
 
+export async function getRegisterSaleForCancellation(id: string) {
+  if (!receiptId.test(id)) return null;
+  const [row] = await saleRow(prisma, id);
+  if (!row || (row.sale_json.status ?? "active") !== "active") return null;
+  return {
+    revision: row.revision,
+    registeredAt: row.registered_at,
+    storeId: row.store_id,
+    storeName: registerStores.find(({ id }) => id === row.store_id)?.label ?? row.sale_json.storeName ?? row.store_id,
+    total: row.sale_json.total,
+    customerCount: row.sale_json.customerCount ?? 1,
+    payment: row.sale_json.payment,
+  };
+}
+
+export function parseRegisterSaleChange(form: FormData): SaleChange | null {
+  const reason = form.get("reason");
+  const revision = form.get("revision");
+  if (typeof reason !== "string" || !reason.trim() || reason.trim().length > 500
+    || typeof revision !== "string" || !/^[a-f0-9]{32}$/.test(revision.trim())) return null;
+  return { reason: reason.trim(), revision: revision.trim() };
+}
+
 export function parseRegisterSaleEdit(form: FormData): SaleEdit | null {
+  const change = parseRegisterSaleChange(form);
+  if (!change) return null;
   const value = (name: string) => String(form.get(name) ?? "").trim();
-  const reason = value("reason");
-  const revision = value("revision");
   const fields = ["staffId", "menuId", "gender", "age", "extraCount"].map((name) => form.getAll(name).map(String));
   const size = fields[0].length;
-  if (!reason || reason.length > 500 || !/^[a-f0-9]{32}$/.test(revision)
-    || fields.some((column) => column.length !== size)) return null;
+  if (fields.some((column) => column.length !== size)) return null;
   const customers = fields[0].map((staffId, i) => ({
     staffId, menuId: fields[1][i], gender: fields[2][i], age: fields[3][i], extraCount: Number(fields[4][i]),
   }));
   if (customers.some(({ extraCount }, i) => !/^\d+$/.test(fields[4][i]) || !Number.isSafeInteger(extraCount) || extraCount < 0)) return null;
-  return { storeId: value("storeId"), payment: value("payment"), reason, revision, customers };
+  return { ...change, storeId: value("storeId"), payment: value("payment"), customers };
 }
 
 export function correctedRegisterSale(row: SaleRow, directory: Choice[], edit: SaleEdit) {
@@ -141,9 +164,32 @@ export async function recordRegisterSaleEdit(db: Prisma.TransactionClient, id: s
     WHERE account_id = ${before.account_id} AND id = ${id} AND sale_json IS DISTINCT FROM ${after}::jsonb
   `;
   if (!updated) return { error: "変更された項目がありません。" };
+  await recordSaleChange(db, id, actorId, edit.reason, before, after);
+  return { updatedAt: before.registered_at };
+}
+
+async function recordSaleChange(db: Prisma.TransactionClient, id: string, actorId: string, reason: string, before: SaleRow, after: string) {
   await db.$executeRaw`
     INSERT INTO neutral_register.sale_corrections (account_id, sale_id, actor_id, reason, before_sale, after_sale)
-    VALUES (${before.account_id}, ${id}, ${actorId}, ${edit.reason}, ${JSON.stringify(before.sale_json)}::jsonb, ${after}::jsonb)
+    VALUES (${before.account_id}, ${id}, ${actorId}, ${reason}, ${JSON.stringify(before.sale_json)}::jsonb, ${after}::jsonb)
   `;
-  return { updatedAt: before.registered_at };
+}
+
+export async function recordRegisterSaleCancellation(
+  db: Prisma.TransactionClient, id: string, actorId: string, change: SaleChange,
+): Promise<{ error: string } | { registeredAt: Date; storeId: string }> {
+  if (!receiptId.test(id)) return { error: "会計が見つかりません。" };
+  const [before] = await saleRow(db, id, true);
+  if (!before) return { error: "会計が見つかりません。" };
+  if ((before.sale_json.status ?? "active") !== "active") return { error: "この会計はすでに取り消されています。" };
+  if (before.revision !== change.revision) return { error: "会計が更新されています。再読み込みしてから取り消してください。" };
+
+  const after = await db.$queryRaw<{ sale_json: string }[]>`
+    UPDATE neutral_register.sales SET sale_json = sale_json || jsonb_build_object('status', 'cancelled')
+    WHERE account_id = ${before.account_id} AND id = ${id}
+    RETURNING sale_json::text AS sale_json
+  `;
+  if (after.length !== 1) throw new Error("Unable to update register sale status");
+  await recordSaleChange(db, id, actorId, change.reason, before, after[0].sale_json);
+  return { registeredAt: before.registered_at, storeId: before.store_id };
 }
