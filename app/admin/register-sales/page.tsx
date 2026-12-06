@@ -75,6 +75,11 @@ export default async function RegisterSalesPage({
                 <StatCard label="客数" value={count(data.totals.customers, "人")} />
                 <StatCard label="会計件数" value={count(data.totals.receipts, "件")} />
               </div>
+              <SectionBlock title="決済方法別の集計">
+                <DataTable headers={["決済方法", filters.staff ? "担当分売上" : "売上", "会計件数"]} rows={data.paymentTotals.map((entry) => [
+                  entry.payment, yen(entry.total), count(entry.receipts, "件"),
+                ])} />
+              </SectionBlock>
               {data.matches ? (
                 <>
                   <SectionBlock title="店舗別の集計">

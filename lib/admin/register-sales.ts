@@ -9,6 +9,7 @@ export const registerStores = [
   { id: "sakuradai", label: "桜台店" },
   { id: "oizumigakuen", label: "大泉学園店" },
 ];
+export const registerPayments = ["現金", "PayPay", "Square"];
 const receiptLimit = 50_000;
 export const receiptPageSize = 50;
 
@@ -112,6 +113,7 @@ export function summarizeRegisterReceipts(
   const totals = emptyTotals();
   const staffTotals = new Map<string, StaffTotal>();
   const storeTotals = new Map<string, Totals & Choice>();
+  const paymentTotals = new Map(registerPayments.map((payment) => [payment, emptyTotals()]));
   const matched = [];
   for (const row of rows) {
     const receipt = describeRegisterReceipt(row);
@@ -123,6 +125,10 @@ export function summarizeRegisterReceipts(
     matched.push({ receipt, total, customers });
     if (receipt.status !== "active") continue;
     tally(totals, total, customers);
+    const payment = receipt.payment?.trim() || "決済方法不明";
+    const paymentTotal = paymentTotals.get(payment) ?? emptyTotals();
+    tally(paymentTotal, total, customers);
+    paymentTotals.set(payment, paymentTotal);
     const shop = storeTotals.get(receipt.store.id) ?? { ...receipt.store, ...emptyTotals() };
     tally(shop, total, customers);
     storeTotals.set(shop.id, shop);
@@ -141,6 +147,7 @@ export function summarizeRegisterReceipts(
   const page = Math.min(pageCount, filters.page);
   return {
     totals,
+    paymentTotals: [...paymentTotals].map(([payment, totals]) => ({ payment, ...totals })),
     storeTotals: [...storeTotals.values()].sort((a, b) => b.total - a.total),
     staffTotals: [...staffTotals.values()].sort((a, b) => b.total - a.total),
     matches: matched.length,

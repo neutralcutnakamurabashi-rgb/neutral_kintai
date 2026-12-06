@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
-import { registerStores, type Choice, type RegisterSale } from "@/lib/admin/register-sales";
+import { registerPayments, registerStores, type Choice, type RegisterSale } from "@/lib/admin/register-sales";
 
 const receiptId = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
 const menus = [
@@ -10,7 +10,6 @@ const menus = [
   { id: "basic1300", label: "単品1300円メニュー", price: 1300, kind: "base" },
 ] as const;
 const addon = { id: "extra1300", label: "追加1300円メニュー", price: 1300, kind: "extra" } as const;
-const payments = ["現金", "PayPay", "Square"];
 const ages = ["小学生以下", "10代", "20代", "30代", "40代", "50代", "60代", "70代以上"];
 const genders = ["男性", "女性"];
 const asOptions = (values: string[]) => values.map((id) => ({ id, label: id }));
@@ -66,7 +65,7 @@ function editModel(row: SaleRow, directory: Choice[]) {
     storeId: row.store_id, payment: sale.payment, revision: row.revision, customers, editable, total: sale.total,
     fields: {
       stores: extraOption(registerStores, row.store_id, sale.storeName),
-      payments: extraOption(asOptions(payments), sale.payment),
+      payments: extraOption(asOptions(registerPayments), sale.payment),
       staff, menus: menuChoices, genders: genderChoices, ages: ageChoices,
     },
   };
