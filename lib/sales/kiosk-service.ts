@@ -1,6 +1,8 @@
+import { Prisma } from "@prisma/client";
+
 import { verifyPin } from "@/lib/auth/password";
 import { getClosingPeriod } from "@/lib/admin/context";
-import { usesRegisterSales } from "@/lib/sales/register-sales-cutover";
+import { isSakuradaiStoreName, sakuradaiRegisterStore, usesRegisterSales } from "@/lib/sales/register-sales-cutover";
 import { writeKioskSalesToSheet } from "@/lib/sales/sync-to-sheet";
 import {
   formatJstDateKey,
@@ -31,6 +33,7 @@ const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 export async function getEmployeeTodaySales(
   employeeId: string,
   workDateKey = formatJstDateKey(new Date()),
+  manualStoreCode: string | null = null,
 ): Promise<KioskTodaySales | null> {
   const record = await prisma.dailySales.findUnique({
     where: {
@@ -42,10 +45,11 @@ export async function getEmployeeTodaySales(
     select: {
       amount: true,
       customerCount: true,
+      manualStoreCode: true,
     },
   });
 
-  if (!record) return null;
+  if (!record || record.manualStoreCode !== manualStoreCode) return null;
 
   return {
     amount: record.amount,
@@ -60,6 +64,7 @@ export async function submitKioskDailySales(input: {
   amount: number;
   customerCount: number;
   workDateKey?: string;
+  storeId?: string;
 }): Promise<KioskSalesSubmitResult> {
   if (!input.employeeId || !input.pin || !/^\d{4}$/.test(input.pin)) {
     return { ok: false, error: "入力が正しくありません", status: 400 };
@@ -85,7 +90,9 @@ export async function submitKioskDailySales(input: {
     return { ok: false, error: "未来の日付には登録できません", status: 400 };
   }
 
-  if (usesRegisterSales(workDateKey)) {
+  const afterCutover = usesRegisterSales(workDateKey);
+  const sakuradaiManual = afterCutover && !usesRegisterSales(workDateKey, sakuradaiRegisterStore);
+  if (afterCutover && !sakuradaiManual) {
     return { ok: false, error: "この日の売上は会計から集計します。訂正は該当の会計から依頼してください。", status: 409 };
   }
 
@@ -128,7 +135,7 @@ export async function submitKioskDailySales(input: {
   }
 
   const isToday = workDateKey === todayKey;
-  const [computed, existingSales] = await Promise.all([
+  const [computed, existingSales, store] = await Promise.all([
     buildEffectiveWorkSession(input.employeeId, workDateKey),
     prisma.dailySales.findUnique({
       where: {
@@ -137,9 +144,21 @@ export async function submitKioskDailySales(input: {
           workDate: parseWorkDate(workDateKey),
         },
       },
-      select: { id: true },
+      select: { id: true, manualStoreCode: true },
     }),
+    sakuradaiManual && typeof input.storeId === "string" && input.storeId
+      ? prisma.store.findUnique({ where: { id: input.storeId }, select: { id: true, name: true } })
+      : null,
   ]);
+
+  if (sakuradaiManual && existingSales?.manualStoreCode !== sakuradaiRegisterStore) {
+    const workedAtStore = store && isSakuradaiStoreName(store.name)
+      && computed?.segments.some((segment) => segment.type === "WORK" && segment.storeId === store.id);
+    if (!workedAtStore || existingSales) {
+      return { ok: false, error: "桜台店の勤務分だけ手入力できます。桜台店の打刻と売上を確認してください。", status: 409 };
+    }
+  }
+  const manualStoreCode = sakuradaiManual ? sakuradaiRegisterStore : null;
 
   if (!computed?.startedAt && !existingSales) {
     return {
@@ -158,6 +177,7 @@ export async function submitKioskDailySales(input: {
         employeeId: input.employeeId,
         workDate,
       },
+      ...(sakuradaiManual ? { manualStoreCode: sakuradaiRegisterStore } : {}),
     },
     create: {
       employeeId: input.employeeId,
@@ -165,17 +185,23 @@ export async function submitKioskDailySales(input: {
       amount: input.amount,
       customerCount: input.customerCount,
       source: "KIOSK",
+      manualStoreCode,
     },
     update: {
       amount: input.amount,
       customerCount: input.customerCount,
       source: "KIOSK",
+      manualStoreCode,
     },
     select: {
       amount: true,
       customerCount: true,
     },
+  }).catch((error: unknown) => {
+    if (sakuradaiManual && error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return null;
+    throw error;
   });
+  if (!record) return { ok: false, error: "この日の売上が更新されました。再読み込みして確認してください。", status: 409 };
 
   const sheetWrite = await writeKioskSalesToSheet(
     input.employeeId,

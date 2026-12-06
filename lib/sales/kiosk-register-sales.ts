@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 
 import { describeRegisterReceipt } from "@/lib/admin/register-sales";
+import { usesRegisterSales } from "@/lib/sales/register-sales-cutover";
 import { prisma } from "@/lib/prisma";
 import { formatJstDateKey, getJstDayBounds } from "@/lib/time/dates";
 
@@ -30,9 +31,11 @@ export async function readEmployeeRegisterReceipts(employeeId: string, from: str
     const receipt = describeRegisterReceipt(row);
     const staff = receipt.staff.find(({ id }) => id === employeeId);
     if (!staff) return [];
+    const day = formatJstDateKey(receipt.time);
+    if (!usesRegisterSales(day, receipt.store.id)) return [];
     return [{
       id: receipt.id, store: receipt.store, time: receipt.time.toISOString(),
-      day: formatJstDateKey(receipt.time), payment: receipt.payment,
+      day, payment: receipt.payment,
       amount: staff.total, customerCount: staff.customers,
     }];
   });
@@ -52,15 +55,15 @@ export async function pendingEmployeeSalesRequests(employeeId: string, saleIds: 
 export async function requestRegisterSaleChange(employeeId: string, saleId: string, day: string, reason: string) {
   const { start, end } = getJstDayBounds(day);
   return prisma.$transaction(async (tx) => {
-    const [sale] = await tx.$queryRaw<{ account_id: string }[]>`
-      SELECT s.account_id FROM neutral_register.sales s
+    const [sale] = await tx.$queryRaw<{ account_id: string; store_id: string }[]>`
+      SELECT s.account_id, s.store_id FROM neutral_register.sales s
       WHERE s.id = ${saleId} AND s.account_id = ${singleAccount}
         AND COALESCE(s.sale_json->>'status','active') = 'active'
         AND s.registered_at >= ${start} AND s.registered_at < ${end}
         AND ${employeeReceipt(employeeId)}
       FOR UPDATE OF s
     `;
-    if (!sale) return false;
+    if (!sale || !usesRegisterSales(day, sale.store_id)) return false;
     await tx.$executeRaw`
       INSERT INTO neutral_register.sale_change_requests (id, account_id, sale_id, employee_id, reason)
       VALUES (${crypto.randomUUID()}::uuid, ${sale.account_id}, ${saleId}, ${employeeId}, ${reason})

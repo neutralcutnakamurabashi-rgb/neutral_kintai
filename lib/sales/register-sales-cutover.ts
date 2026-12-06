@@ -1,5 +1,6 @@
 import { formatJstDateKey } from "@/lib/time/dates";
 
+export const sakuradaiRegisterStore = "sakuradai";
 const productionCutoverDate = "2026-12-08";
 
 export function isSalesDate(value: string): boolean {
@@ -14,7 +15,20 @@ export function registerSalesCutover() {
   return value && isSalesDate(value) ? value : null;
 }
 
-export function usesRegisterSales(day: string) {
+export function isSakuradaiStoreName(name?: string) {
+  return name === "桜台店" || name === "桜台";
+}
+
+export function sakuradaiSalesCutover() {
+  const value = process.env.REGISTER_SALES_SAKURADAI_CUTOVER_DATE;
+  return value && isSalesDate(value) ? value : null;
+}
+
+export function usesRegisterSales(day: string, store?: string) {
   const start = registerSalesCutover();
+  if (store === sakuradaiRegisterStore) {
+    const sakuradai = sakuradaiSalesCutover();
+    if (!sakuradai || day < sakuradai) return false;
+  }
   return start !== null && day >= start;
 }

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { AdminShell, DataTable, SectionBlock, StatCard } from "@/components/layout/admin-shell";
 import { requireRegisterSaleAccess } from "@/lib/admin/register-sale-access";
 import { getPendingSaleRequests } from "@/lib/admin/register-sale-requests";
-import { registerSalesCutover } from "@/lib/sales/register-sales-cutover";
+import { registerSalesCutover, sakuradaiSalesCutover } from "@/lib/sales/register-sales-cutover";
 import { getRegisterSales, registerSalesFilters } from "@/lib/admin/register-sales";
 import { formatJstDateKey, formatJstTime } from "@/lib/time/dates";
 
@@ -51,7 +51,10 @@ export default async function RegisterSalesPage({
         {params.saved === "1" && <p role="status" className="rounded-xl bg-card p-3 text-sm">会計を修正しました。</p>}
         {params.cancelled === "1" && <p role="status" className="rounded-xl bg-card p-3 text-sm">会計を取り消しました。売上・客数の集計に反映済みです。</p>}
         {cutover && formatJstDateKey(new Date()) < cutover && (
-          <p className="rounded-xl bg-card p-3 text-sm">退勤時の売上・客数の自動集計は {cutover} から始まります。</p>
+          <p className="rounded-xl bg-card p-3 text-sm">桜台店を除き、退勤時の売上・客数の自動集計は {cutover} から始まります。</p>
+        )}
+        {cutover && !sakuradaiSalesCutover() && (!access.store || access.store.id === "sakuradai") && (
+          <p className="rounded-xl bg-card p-3 text-sm">桜台店の退勤時売上は、売上登録アプリの運用を始めるまで手入力です。</p>
         )}
         {cutover && requests?.length === 0 && (
           <SectionBlock title="会計の修正依頼"><p className="text-sm text-muted-foreground">未対応の依頼はありません。</p></SectionBlock>

@@ -128,6 +128,7 @@ export default function KioskPage() {
   const [salesReturnScreen, setSalesReturnScreen] = useState<
     "actions" | "sales-view"
   >("actions");
+  const [salesClockOut, setSalesClockOut] = useState(false);
   const [salesSubmitting, setSalesSubmitting] = useState(false);
   const [salesSheetNote, setSalesSheetNote] = useState<string | null>(null);
   const [salesSummary, setSalesSummary] = useState<KioskSalesSummary | null>(
@@ -245,6 +246,7 @@ export default function KioskPage() {
     setSalesCustomers("");
     setSalesWorkDateKey(formatJstDateKey(new Date()));
     setSalesReturnScreen("actions");
+    setSalesClockOut(false);
     setSalesSheetNote(null);
     setSalesSummary(null);
     setSalesSummaryLoading(false);
@@ -333,11 +335,13 @@ export default function KioskPage() {
 
   function requestClockOut() {
     if (todayLog?.registerSalesEnabled) openRegisterSales(todayKey, true);
+    else if (todayLog?.manualSalesAtClockOut) openSalesScreen(true);
     else void handlePunch("CLOCK_OUT");
   }
 
-  function openSalesScreen() {
+  function openSalesScreen(clockOut = false) {
     const existing = todayLog?.todaySales;
+    setSalesClockOut(clockOut);
     setSalesWorkDateKey(todayKey);
     setSalesReturnScreen("actions");
     setSalesAmount(existing ? String(existing.amount) : "");
@@ -346,15 +350,13 @@ export default function KioskPage() {
     setScreen("sales");
   }
 
-  function openSalesEditFromSummary(row: {
-    workDate: string;
-    amount: number;
-    customerCount: number;
-  }) {
+  function openSalesEditFromSummary(row: KioskSalesSummary["rows"][number]) {
+    if (!row.manual) return;
+    setSalesClockOut(false);
     setSalesWorkDateKey(row.workDate);
     setSalesReturnScreen("sales-view");
-    setSalesAmount(String(row.amount));
-    setSalesCustomers(String(row.customerCount));
+    setSalesAmount(String(row.manual.amount));
+    setSalesCustomers(String(row.manual.customerCount));
     setSalesSheetNote(null);
     setScreen("sales");
   }
@@ -408,6 +410,7 @@ export default function KioskPage() {
           amount: Number(salesAmount),
           customerCount: Number(salesCustomers),
           workDateKey: salesWorkDateKey,
+          storeId: currentStoreId,
         }),
       });
       const data = (await res.json()) as {
@@ -424,6 +427,10 @@ export default function KioskPage() {
 
       setSalesSheetNote(data.sheetNote ?? null);
       showToast(selectedEmployee.name, data.message ?? "売上を記録しました");
+      if (salesClockOut) {
+        await handlePunch("CLOCK_OUT");
+        return;
+      }
       await fetchTodayLog(selectedEmployee.id, pin);
 
       if (salesReturnScreen === "sales-view") {
@@ -1007,7 +1014,7 @@ export default function KioskPage() {
               <button
                 type="button"
                 disabled={(!todayLog?.registerSalesEnabled && !canEnterSales) || salesSubmitting || punching}
-                onClick={todayLog?.registerSalesEnabled ? () => openRegisterSales(todayKey, false) : openSalesScreen}
+                onClick={todayLog?.registerSalesEnabled ? () => openRegisterSales(todayKey, false) : () => openSalesScreen()}
                 className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-300/40 bg-emerald-50 px-4 py-4 text-sm font-medium text-emerald-950 transition-colors hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Banknote className="size-5" />
@@ -1239,12 +1246,14 @@ export default function KioskPage() {
 
             <p className="text-sm text-muted-foreground">{selectedEmployee.fullName}</p>
             <h2 className="mt-1 text-2xl font-semibold">
-              {isEditingPastSales ? "売上の修正" : "売上入力"}
+              {salesClockOut ? "退勤時の売上入力" : isEditingPastSales ? "売上の修正" : "売上入力"}
             </h2>
             <p className="mt-2 text-sm text-muted-foreground">
               {isEditingPastSales
                 ? `${formatJstDateLabel(salesWorkDateKey)}の売上と客数を修正してください。`
-                : `${todayLog?.workDateLabel ?? "本日"}の売上と客数を入力してください。`}
+                : todayLog?.manualSalesAtClockOut
+                  ? "桜台店で担当した売上と客数を入力してください。"
+                  : `${todayLog?.workDateLabel ?? "本日"}の売上と客数を入力してください。`}
               登録後、個人売上シートにも自動で反映します。
             </p>
 
@@ -1286,17 +1295,20 @@ export default function KioskPage() {
 
               <button
                 type="submit"
-                disabled={salesSubmitting}
+                disabled={salesSubmitting || punching}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-4 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
               >
                 <Banknote className="size-5" />
                 {salesSubmitting
                   ? "保存中…"
-                  : isEditingPastSales
+                  : salesClockOut ? "保存して退勤する" : isEditingPastSales
                     ? "修正を保存"
                     : "登録する"}
               </button>
             </form>
+            {salesClockOut && <button type="button" disabled={salesSubmitting || punching}
+              className="mt-4 min-h-10 w-full rounded-xl border text-sm"
+              onClick={() => void handlePunch("CLOCK_OUT")}>先に退勤する</button>}
           </div>
         )}
 

@@ -18,7 +18,7 @@ import {
 } from "@/lib/time/dates";
 import { parseMoveToStoreId } from "@/lib/time/parse-entry";
 import { buildEffectiveWorkSession } from "@/lib/time/sync-session";
-import { usesRegisterSales } from "@/lib/sales/register-sales-cutover";
+import { isSakuradaiStoreName, sakuradaiRegisterStore, usesRegisterSales } from "@/lib/sales/register-sales-cutover";
 import { getEmployeeTodaySales } from "@/lib/sales/kiosk-service";
 import { prisma } from "@/lib/prisma";
 
@@ -37,6 +37,7 @@ export type KioskTodayLog = {
   completedBreakCount: number;
   alert?: string;
   registerSalesEnabled?: boolean;
+  manualSalesAtClockOut?: boolean;
   todaySales?: {
     amount: number;
     customerCount: number;
@@ -110,9 +111,8 @@ export async function getKioskTodayLog(
 
   const workDateKey = formatJstDateKey(new Date());
   const { start, end } = getJstDayBounds(workDateKey);
-  const registerSalesEnabled = usesRegisterSales(workDateKey);
 
-  const [entries, stores, computed, rawEntries, todaySales] = await Promise.all([
+  const [entries, stores, computed, rawEntries] = await Promise.all([
     prisma.timeEntry.findMany({
       where: {
         employeeId,
@@ -124,13 +124,18 @@ export async function getKioskTodayLog(
     prisma.store.findMany({ select: { id: true, name: true } }),
     buildEffectiveWorkSession(employeeId, workDateKey),
     loadTodayTimeEntries(employeeId, workDateKey),
-    registerSalesEnabled ? null : getEmployeeTodaySales(employeeId, workDateKey),
   ]);
 
   const punchContext = buildPunchContext(rawEntries);
   const allowedPunchTypes = getAllowedPunchTypes(punchContext, { storeId });
 
   const storeNames = new Map(stores.map((store) => [store.id, store.name]));
+  const sakuradai = isSakuradaiStoreName(storeNames.get(storeId));
+  const registerSalesEnabled = usesRegisterSales(workDateKey, sakuradai ? sakuradaiRegisterStore : undefined);
+  const manualSalesAtClockOut = sakuradai && !registerSalesEnabled;
+  const manualStoreCode = manualSalesAtClockOut && usesRegisterSales(workDateKey) ? sakuradaiRegisterStore : null;
+  const todaySales = registerSalesEnabled ? null : await getEmployeeTodaySales(employeeId, workDateKey, manualStoreCode);
+
 
   const logEntries: KioskTodayLogEntry[] = entries.map((entry) => {
     const moveToStoreId = parseMoveToStoreId(entry.deviceLabel);
@@ -166,6 +171,7 @@ export async function getKioskTodayLog(
       completedBreakCount: countCompletedBreaks(rawEntries),
       alert: buildAlert(status),
       registerSalesEnabled,
+      manualSalesAtClockOut,
       todaySales: todaySales
         ? {
             amount: todaySales.amount,

@@ -80,9 +80,7 @@ export function KioskSalesSummaryView({
               </tr>
             </thead>
             <tbody>
-              {summary.rows.map((row) => {
-                const onSelect = row.register ? onViewRegisterDay : onEditDay;
-                return (
+              {summary.rows.map((row) => (
                 <tr
                   key={row.workDate}
                   className={cn(
@@ -91,11 +89,13 @@ export function KioskSalesSummaryView({
                   )}
                 >
                   <td className="px-4 py-3">
-                    {onSelect ? (
-                      <button type="button" onClick={() => onSelect(row)} className="rounded-md px-1 py-2 underline">
-                        {row.dateLabel} {row.register ? "会計を確認" : "修正"}
-                      </button>
-                    ) : row.dateLabel}
+                    {row.dateLabel}
+                    <div className="flex flex-wrap gap-2 text-xs">
+                      {row.register && onViewRegisterDay && <button type="button" className="min-h-8 underline"
+                        onClick={() => onViewRegisterDay(row)}>会計を確認</button>}
+                      {row.manual && onEditDay && <button type="button" className="min-h-8 underline"
+                        onClick={() => onEditDay(row)}>{row.register ? "手入力分を修正" : "修正"}</button>}
+                    </div>
                     {row.workDate === todayKey && (
                       <span className="ml-1.5 text-[10px] text-emerald-800">
                         今日
@@ -109,15 +109,14 @@ export function KioskSalesSummaryView({
                     {row.customerCount}客
                   </td>
                 </tr>
-                );
-              })}
+              ))}
             </tbody>
           </table>
         </div>
       )}
 
       <p className="text-center text-[11px] leading-relaxed text-muted-foreground">
-        {onViewRegisterDay ? "連携開始日以降の売上は会計から集計します。日付から会計の確認・修正依頼ができます。"
+        {onViewRegisterDay ? "連携済み店舗は会計から集計します。手入力分も日別の合計に含まれます。"
           : "キオスクと管理画面の登録分を表示しています。"}
       </p>
     </div>
