@@ -42,7 +42,7 @@ const navItems = [
   { href: "/admin/monthly", label: "月次勤怠", icon: BarChart3 },
   { href: "/admin/payroll", label: "給与計算", icon: Wallet },
   { href: "/admin/sales", label: "売上管理", icon: TrendingUp },
-  { href: "/admin/register-sales", label: "売上登録管理", icon: ClipboardList, ownerOnly: true },
+  { href: "/admin/register-sales", label: "売上登録管理", icon: ClipboardList, storeManager: true },
   {
     href: OWNER_DASHBOARD_URL,
     label: "経営レポート",
@@ -134,8 +134,9 @@ export function AdminShell({
           {navItems
             .filter(
               (item) =>
-                !("ownerOnly" in item && item.ownerOnly) ||
-                user?.role === "OWNER",
+                "storeManager" in item
+                  ? user?.role === "OWNER" || (user?.role === "MANAGER" && Boolean(user.storeId))
+                  : !("ownerOnly" in item && item.ownerOnly) || user?.role === "OWNER",
             )
             .map((item) => {
             const active =

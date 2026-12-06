@@ -1,4 +1,6 @@
 import { verifyPin } from "@/lib/auth/password";
+import { readEmployeeRegisterReceipts } from "@/lib/sales/kiosk-register-sales";
+import { registerSalesCutover, usesRegisterSales } from "@/lib/sales/register-sales-cutover";
 import { getCurrentPayrollPeriod } from "@/lib/monthly/period";
 import {
   formatJstDateKey,
@@ -11,6 +13,7 @@ export type KioskSalesSummaryRow = {
   dateLabel: string;
   amount: number;
   customerCount: number;
+  register?: boolean;
 };
 
 export type KioskSalesSummary = {
@@ -51,7 +54,10 @@ export async function getKioskSalesSummary(
   const todayKey = formatJstDateKey(new Date());
   const period = getCurrentPayrollPeriod(todayKey);
 
-  const records = await prisma.dailySales.findMany({
+  const start = formatJstDateKey(period.startDate);
+  const end = formatJstDateKey(period.endDate);
+  const cutover = registerSalesCutover();
+  const [records, receipts] = await Promise.all([prisma.dailySales.findMany({
     where: {
       employeeId,
       workDate: {
@@ -65,21 +71,28 @@ export async function getKioskSalesSummary(
       amount: true,
       customerCount: true,
     },
-  });
+  }), cutover && cutover <= end
+    ? readEmployeeRegisterReceipts(employee.id, cutover > start ? cutover : start, todayKey < end ? todayKey : end)
+    : []]);
 
-  let periodAmount = 0;
-  let periodCustomers = 0;
-  const rows: KioskSalesSummaryRow[] = records.map((record) => {
-    periodAmount += record.amount;
-    periodCustomers += record.customerCount;
+  const byDate = new Map<string, KioskSalesSummaryRow>();
+  for (const record of records) {
     const workDate = formatJstDateKey(record.workDate);
-    return {
-      workDate,
-      dateLabel: formatJstDateShort(workDate),
-      amount: record.amount,
-      customerCount: record.customerCount,
+    if (!usesRegisterSales(workDate)) {
+      byDate.set(workDate, { workDate, dateLabel: formatJstDateShort(workDate), amount: record.amount, customerCount: record.customerCount });
+    }
+  }
+  for (const receipt of receipts) {
+    const row = byDate.get(receipt.day) ?? {
+      workDate: receipt.day, dateLabel: formatJstDateShort(receipt.day), amount: 0, customerCount: 0, register: true,
     };
-  });
+    row.amount += receipt.amount;
+    row.customerCount += receipt.customerCount;
+    byDate.set(receipt.day, row);
+  }
+  const rows = [...byDate.values()].sort((a, b) => b.workDate.localeCompare(a.workDate));
+  const periodAmount = rows.reduce((sum, row) => sum + row.amount, 0);
+  const periodCustomers = rows.reduce((sum, row) => sum + row.customerCount, 0);
 
   return {
     ok: true,

@@ -1,18 +1,17 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 
 import { AdminShell } from "@/components/layout/admin-shell";
 import { RegisterSaleEditForm } from "@/components/admin/register-sale-edit-form";
-import { requireAdminSession } from "@/lib/admin/context";
+import { requireRegisterSaleAccess } from "@/lib/admin/register-sale-access";
 import { getRegisterSaleForEdit } from "@/lib/admin/register-sale-edit";
 import { formatJstDateKey, formatJstTime } from "@/lib/time/dates";
 import { saveRegisterSale } from "./actions";
 
 export default async function RegisterSaleEditPage({ params }: { params: Promise<{ id: string }> }) {
-  const session = await requireAdminSession();
-  if (session.role !== "OWNER") redirect("/admin");
+  const access = await requireRegisterSaleAccess();
   const { id } = await params;
-  const data = await getRegisterSaleForEdit(id);
+  const data = await getRegisterSaleForEdit(id, access.store?.id);
   if (!data) notFound();
   const { registeredAt, ...model } = data;
   const day = formatJstDateKey(registeredAt);
@@ -23,7 +22,7 @@ export default async function RegisterSaleEditPage({ params }: { params: Promise
       <div className="max-w-4xl space-y-4">
         <Link href={list} className="text-sm underline">会計一覧に戻る</Link>
         <p className="text-sm">登録日時 {day} {formatJstTime(registeredAt)} · 修正前の金額 ¥{data.total.toLocaleString("ja-JP")}</p>
-        <RegisterSaleEditForm action={saveRegisterSale.bind(null, id)} model={model} />
+        <RegisterSaleEditForm action={saveRegisterSale.bind(null, id)} model={model} fixedStore={access.store?.label} />
       </div>
     </AdminShell>
   );

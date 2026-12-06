@@ -1,10 +1,13 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 
 import { AdminShell, DataTable, SectionBlock, StatCard } from "@/components/layout/admin-shell";
-import { requireAdminSession } from "@/lib/admin/context";
+import { requireRegisterSaleAccess } from "@/lib/admin/register-sale-access";
+import { getPendingSaleRequests } from "@/lib/admin/register-sale-requests";
+import { registerSalesCutover } from "@/lib/sales/register-sales-cutover";
 import { getRegisterSales, registerSalesFilters } from "@/lib/admin/register-sales";
 import { formatJstDateKey, formatJstTime } from "@/lib/time/dates";
+
+import { closeSaleRequest } from "./request-actions";
 
 const registerUrl = "https://neutral-sales-prototype.neutral-5856.chatgpt.site/";
 const fieldClass = "min-h-10 rounded-md border border-input bg-background px-2 text-sm";
@@ -18,15 +21,15 @@ export default async function RegisterSalesPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const session = await requireAdminSession();
-  if (session.role !== "OWNER") redirect("/admin");
+  const access = await requireRegisterSaleAccess();
 
   const params = await searchParams;
-  const filters = registerSalesFilters(params);
-  const data = await getRegisterSales(filters).catch((error: unknown) => {
+  const filters = registerSalesFilters(access.store ? { ...params, store: access.store.id } : params);
+  const cutover = registerSalesCutover();
+  const [data, requests] = await Promise.all([getRegisterSales(filters).catch((error: unknown) => {
     console.error("Unable to load register sales", error instanceof Error ? error.name : "Unknown");
     return null;
-  });
+  }), cutover ? getPendingSaleRequests(access.store?.id).catch(() => null) : []]);
   const formValue = (value: string, options: { id: string }[]) =>
     options.some(({ id }) => id === value) ? value : "";
   const pageHref = (page: number) => "/admin/register-sales?" + new URLSearchParams({
@@ -40,22 +43,59 @@ export default async function RegisterSalesPage({
       actions={
         <>
           <Link href={registerUrl} target="_blank" rel="noreferrer" className={linkClass}>売上登録を開く</Link>
-          <Link href={registerUrl + "device-admin"} target="_blank" rel="noreferrer" className={linkClass}>端末設定</Link>
+          {access.role === "OWNER" && <Link href={registerUrl + "device-admin"} target="_blank" rel="noreferrer" className={linkClass}>端末設定</Link>}
         </>
       }
     >
       <div className="space-y-6">
         {params.saved === "1" && <p role="status" className="rounded-xl bg-card p-3 text-sm">会計を修正しました。</p>}
         {params.cancelled === "1" && <p role="status" className="rounded-xl bg-card p-3 text-sm">会計を取り消しました。売上・客数の集計に反映済みです。</p>}
+        {cutover && formatJstDateKey(new Date()) < cutover && (
+          <p className="rounded-xl bg-card p-3 text-sm">退勤時の売上・客数の自動集計は {cutover} から始まります。</p>
+        )}
+        {cutover && requests?.length === 0 && (
+          <SectionBlock title="会計の修正依頼"><p className="text-sm text-muted-foreground">未対応の依頼はありません。</p></SectionBlock>
+        )}
+        {requests === null ? <p role="alert" className="text-sm text-destructive">修正依頼を取得できませんでした。再読み込みしてください。</p> : requests.length > 0 && (
+          <SectionBlock title={`会計の修正依頼（${requests.length}件）`}>
+            <DataTable headers={["依頼者", "対象会計", "依頼内容", "操作"]} rows={requests.map((request) => {
+              const receipt = `/admin/register-sales/${encodeURIComponent(request.saleId)}`;
+              return [
+                <div key="staff">{request.employeeName}<br /><span className="text-xs text-muted-foreground">
+                  {formatJstDateKey(request.requestedAt)} {formatJstTime(request.requestedAt)}
+                </span></div>,
+                <div key="sale" className="min-w-36">
+                  {request.storeName}・{yen(request.amount)}<br />{formatJstDateKey(request.registeredAt)} {formatJstTime(request.registeredAt)}
+                </div>,
+                <p key="reason" className="whitespace-pre-wrap break-words">{request.reason}</p>,
+                <div key="actions" className="flex flex-wrap gap-2">
+                  {request.status === "active" ? (
+                    <>
+                      <Link className={linkClass} href={receipt + "/edit"}>修正</Link>
+                      {access.role === "OWNER" && <Link className={linkClass + " text-destructive"} href={receipt + "/cancel"}>取消</Link>}
+                    </>
+                  ) : <span className="px-1 py-2 text-sm">取消済み</span>}
+                  <form action={closeSaleRequest.bind(null, request.id)}>
+                    <button className={linkClass} type="submit">対応済みにする</button>
+                  </form>
+                </div>,
+              ];
+            })} />
+          </SectionBlock>
+        )}
         <form action="/admin/register-sales" method="get" className="flex flex-wrap items-end gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
           <label className="grid gap-1 text-sm">開始日<input type="date" name="from" required defaultValue={filters.from} className={fieldClass} /></label>
           <label className="grid gap-1 text-sm">終了日<input type="date" name="through" required defaultValue={filters.through} className={fieldClass} /></label>
-          <label className="grid gap-1 text-sm">店舗
-            <select name="store" defaultValue={formValue(filters.store, data?.stores ?? [])} className={fieldClass}>
-              <option value="">全店舗</option>
-              {data?.stores.map((store) => <option key={store.id} value={store.id}>{store.label}</option>)}
-            </select>
-          </label>
+          {access.store ? (
+            <p className="grid gap-1 text-sm">店舗<span className={fieldClass + " flex items-center"}>{access.store.label}</span></p>
+          ) : (
+            <label className="grid gap-1 text-sm">店舗
+              <select name="store" defaultValue={formValue(filters.store, data?.stores ?? [])} className={fieldClass}>
+                <option value="">全店舗</option>
+                {data?.stores.map((store) => <option key={store.id} value={store.id}>{store.label}</option>)}
+              </select>
+            </label>
+          )}
           <label className="grid gap-1 text-sm">担当者
             <select name="staff" defaultValue={formValue(filters.staff, data?.staff ?? [])} className={fieldClass}>
               <option value="">全担当者</option>
@@ -133,7 +173,7 @@ export default async function RegisterSalesPage({
                       receipt.status === "active" && (
                         <div key="actions" className="flex gap-2 whitespace-nowrap">
                           <Link className={linkClass} href={`/admin/register-sales/${encodeURIComponent(receipt.id)}/edit`}>修正</Link>
-                          <Link className={linkClass + " text-destructive"} href={`/admin/register-sales/${encodeURIComponent(receipt.id)}/cancel`}>取消</Link>
+                          {access.role === "OWNER" && <Link className={linkClass + " text-destructive"} href={`/admin/register-sales/${encodeURIComponent(receipt.id)}/cancel`}>取消</Link>}
                         </div>
                       ),
                     ])} />

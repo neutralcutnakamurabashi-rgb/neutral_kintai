@@ -3,17 +3,16 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { requireAdminSession } from "@/lib/admin/context";
+import { requireRegisterSaleAccess } from "@/lib/admin/register-sale-access";
 import { parseRegisterSaleEdit, recordRegisterSaleEdit } from "@/lib/admin/register-sale-edit";
 import { prisma } from "@/lib/prisma";
 import { formatJstDateKey } from "@/lib/time/dates";
 
 export async function saveRegisterSale(id: string, _previous: string | null, form: FormData) {
-  const session = await requireAdminSession();
-  if (session.role !== "OWNER") redirect("/admin");
+  const access = await requireRegisterSaleAccess();
   const edit = parseRegisterSaleEdit(form);
   if (!edit) return "入力内容と修正理由を確認してください。";
-  const result = await prisma.$transaction((tx) => recordRegisterSaleEdit(tx, id, session.userId, edit))
+  const result = await prisma.$transaction((tx) => recordRegisterSaleEdit(tx, id, access.userId, edit, access.store?.id))
     .catch((error: unknown) => {
       console.error("Unable to save register sales correction", error instanceof Error ? error.name : "Unknown");
       return { error: "保存できませんでした。時間をおいて再試行してください。" };

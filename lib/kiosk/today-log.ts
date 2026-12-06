@@ -18,6 +18,7 @@ import {
 } from "@/lib/time/dates";
 import { parseMoveToStoreId } from "@/lib/time/parse-entry";
 import { buildEffectiveWorkSession } from "@/lib/time/sync-session";
+import { usesRegisterSales } from "@/lib/sales/register-sales-cutover";
 import { getEmployeeTodaySales } from "@/lib/sales/kiosk-service";
 import { prisma } from "@/lib/prisma";
 
@@ -35,6 +36,7 @@ export type KioskTodayLog = {
   allowedPunchTypes: KioskPunchType[];
   completedBreakCount: number;
   alert?: string;
+  registerSalesEnabled?: boolean;
   todaySales?: {
     amount: number;
     customerCount: number;
@@ -108,6 +110,7 @@ export async function getKioskTodayLog(
 
   const workDateKey = formatJstDateKey(new Date());
   const { start, end } = getJstDayBounds(workDateKey);
+  const registerSalesEnabled = usesRegisterSales(workDateKey);
 
   const [entries, stores, computed, rawEntries, todaySales] = await Promise.all([
     prisma.timeEntry.findMany({
@@ -121,7 +124,7 @@ export async function getKioskTodayLog(
     prisma.store.findMany({ select: { id: true, name: true } }),
     buildEffectiveWorkSession(employeeId, workDateKey),
     loadTodayTimeEntries(employeeId, workDateKey),
-    getEmployeeTodaySales(employeeId, workDateKey),
+    registerSalesEnabled ? null : getEmployeeTodaySales(employeeId, workDateKey),
   ]);
 
   const punchContext = buildPunchContext(rawEntries);
@@ -162,6 +165,7 @@ export async function getKioskTodayLog(
       allowedPunchTypes,
       completedBreakCount: countCompletedBreaks(rawEntries),
       alert: buildAlert(status),
+      registerSalesEnabled,
       todaySales: todaySales
         ? {
             amount: todaySales.amount,

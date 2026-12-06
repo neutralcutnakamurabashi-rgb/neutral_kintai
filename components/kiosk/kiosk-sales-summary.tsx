@@ -1,4 +1,4 @@
-import type { KioskSalesSummary } from "@/lib/sales/kiosk-summary";
+import type { KioskSalesSummary, KioskSalesSummaryRow } from "@/lib/sales/kiosk-summary";
 import { formatSalesYen } from "@/lib/sales/format";
 import { cn } from "@/lib/utils";
 
@@ -9,18 +9,15 @@ export function KioskSalesSummaryView({
   loading,
   error,
   onEditDay,
+  onViewRegisterDay,
 }: {
   employeeName: string;
   summary: KioskSalesSummary | null;
   todayKey: string;
   loading: boolean;
   error: string | null;
-  onEditDay?: (row: {
-    workDate: string;
-    dateLabel: string;
-    amount: number;
-    customerCount: number;
-  }) => void;
+  onEditDay?: (row: KioskSalesSummaryRow) => void;
+  onViewRegisterDay?: (row: KioskSalesSummaryRow) => void;
 }) {
   if (loading) {
     return (
@@ -83,27 +80,25 @@ export function KioskSalesSummaryView({
               </tr>
             </thead>
             <tbody>
-              {summary.rows.map((row) => (
+              {summary.rows.map((row) => {
+                const onSelect = row.register ? onViewRegisterDay : onEditDay;
+                return (
                 <tr
                   key={row.workDate}
-                  onClick={onEditDay ? () => onEditDay(row) : undefined}
                   className={cn(
                     "border-b border-border/60 last:border-0",
                     row.workDate === todayKey && "bg-emerald-50/80",
-                    onEditDay &&
-                      "cursor-pointer transition-colors hover:bg-muted/60 active:bg-muted",
                   )}
                 >
                   <td className="px-4 py-3">
-                    {row.dateLabel}
+                    {onSelect ? (
+                      <button type="button" onClick={() => onSelect(row)} className="rounded-md px-1 py-2 underline">
+                        {row.dateLabel} {row.register ? "会計を確認" : "修正"}
+                      </button>
+                    ) : row.dateLabel}
                     {row.workDate === todayKey && (
                       <span className="ml-1.5 text-[10px] text-emerald-800">
                         今日
-                      </span>
-                    )}
-                    {onEditDay && (
-                      <span className="ml-1.5 text-[10px] text-muted-foreground">
-                        修正
                       </span>
                     )}
                   </td>
@@ -114,16 +109,16 @@ export function KioskSalesSummaryView({
                     {row.customerCount}客
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
       )}
 
       <p className="text-center text-[11px] leading-relaxed text-muted-foreground">
-        {onEditDay
-          ? "日付をタップすると売上を修正できます。キオスク・管理画面の登録分を表示しています。"
-          : "キオスクで入力した売上と、管理画面から登録された売上を表示しています。"}
+        {onViewRegisterDay ? "連携開始日以降の売上は会計から集計します。日付から会計の確認・修正依頼ができます。"
+          : "キオスクと管理画面の登録分を表示しています。"}
       </p>
     </div>
   );

@@ -1,5 +1,6 @@
 import { verifyPin } from "@/lib/auth/password";
 import { getClosingPeriod } from "@/lib/admin/context";
+import { usesRegisterSales } from "@/lib/sales/register-sales-cutover";
 import { writeKioskSalesToSheet } from "@/lib/sales/sync-to-sheet";
 import {
   formatJstDateKey,
@@ -82,6 +83,10 @@ export async function submitKioskDailySales(input: {
 
   if (workDateKey > todayKey) {
     return { ok: false, error: "未来の日付には登録できません", status: 400 };
+  }
+
+  if (usesRegisterSales(workDateKey)) {
+    return { ok: false, error: "この日の売上は会計から集計します。訂正は該当の会計から依頼してください。", status: 409 };
   }
 
   const closingPeriod = await getClosingPeriod();

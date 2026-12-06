@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 
 import { EmployeeAvatar } from "@/components/kiosk/employee-avatar";
+import { KioskRegisterSales } from "@/components/kiosk/kiosk-register-sales";
 import { KioskSalesSummaryView } from "@/components/kiosk/kiosk-sales-summary";
 import {
   type CorrectionField,
@@ -56,6 +57,7 @@ type Screen =
   | "missed-clockout"
   | "sales"
   | "sales-view"
+  | "register-sales"
   | "correction-date"
   | "paid-leave";
 
@@ -117,6 +119,7 @@ export default function KioskPage() {
   const [lastClockInMessage, setLastClockInMessage] = useState<string | null>(
     null,
   );
+  const [registerSalesScreen, setRegisterSalesScreen] = useState({ day: "", clockOut: false, returnTo: "actions" as "actions" | "sales-view" });
   const [salesAmount, setSalesAmount] = useState("");
   const [salesCustomers, setSalesCustomers] = useState("");
   const [salesWorkDateKey, setSalesWorkDateKey] = useState(() =>
@@ -322,6 +325,16 @@ export default function KioskPage() {
   const canEnterSales = Boolean(todayLog?.entries.length);
   const todayKey = formatJstDateKey(new Date());
   const isEditingPastSales = salesWorkDateKey !== todayKey;
+
+  function openRegisterSales(day: string, clockOut: boolean, returnTo: "actions" | "sales-view" = "actions") {
+    setRegisterSalesScreen({ day, clockOut, returnTo });
+    setScreen("register-sales");
+  }
+
+  function requestClockOut() {
+    if (todayLog?.registerSalesEnabled) openRegisterSales(todayKey, true);
+    else void handlePunch("CLOCK_OUT");
+  }
 
   function openSalesScreen() {
     const existing = todayLog?.todaySales;
@@ -684,6 +697,7 @@ export default function KioskPage() {
       };
 
       if (data.ok && data.displayTime && data.actionLabel) {
+        if (type === "CLOCK_OUT") setScreen("actions");
         await fetchTodayLog(selectedEmployee.id, pin);
         const message = `${data.displayTime}に${data.actionLabel}を記録しました`;
         if (
@@ -951,7 +965,7 @@ export default function KioskPage() {
                 label="退勤"
                 tone="rose"
                 disabled={punching || !isPunchAllowed("CLOCK_OUT")}
-                onClick={() => void handlePunch("CLOCK_OUT")}
+                onClick={requestClockOut}
               />
               <ActionButton
                 icon={Coffee}
@@ -988,19 +1002,19 @@ export default function KioskPage() {
                 売上を確認
               </button>
               <p className="text-center text-[11px] text-muted-foreground">
-                今月の累計・日別一覧。日付タップで後日分も修正できます
+                今月の累計と日別一覧を表示します
               </p>
               <button
                 type="button"
-                disabled={!canEnterSales || salesSubmitting || punching}
-                onClick={openSalesScreen}
+                disabled={(!todayLog?.registerSalesEnabled && !canEnterSales) || salesSubmitting || punching}
+                onClick={todayLog?.registerSalesEnabled ? () => openRegisterSales(todayKey, false) : openSalesScreen}
                 className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-300/40 bg-emerald-50 px-4 py-4 text-sm font-medium text-emerald-950 transition-colors hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Banknote className="size-5" />
-                {todayLog?.todaySales ? "本日の売上を変更" : "本日の売上入力"}
+                {todayLog?.registerSalesEnabled ? "本日の会計を確認" : todayLog?.todaySales ? "本日の売上を変更" : "本日の売上入力"}
               </button>
               <p className="text-center text-[11px] text-muted-foreground">
-                勤務中いつでも入力・変更できます
+                {todayLog?.registerSalesEnabled ? "担当した会計の確認・修正依頼ができます" : "勤務中いつでも入力・変更できます"}
               </p>
               {salesSheetNote && (
                 <p className="text-center text-[11px] leading-relaxed text-amber-800">
@@ -1067,10 +1081,7 @@ export default function KioskPage() {
             <button
               type="button"
               disabled={punching}
-              onClick={() => {
-                setScreen("actions");
-                void handlePunch("CLOCK_OUT");
-              }}
+              onClick={requestClockOut}
               className="mt-8 flex w-full flex-col items-center justify-center gap-1 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-8 text-rose-950 shadow-sm transition-all active:scale-[0.98] disabled:opacity-50"
             >
               <LogOut className="size-7 text-rose-700" />
@@ -1178,6 +1189,7 @@ export default function KioskPage() {
               loading={salesSummaryLoading}
               error={salesSummaryError}
               onEditDay={openSalesEditFromSummary}
+              onViewRegisterDay={(row) => openRegisterSales(row.workDate, false, "sales-view")}
             />
 
             <button
@@ -1187,6 +1199,24 @@ export default function KioskPage() {
             >
               閉じる
             </button>
+          </div>
+        )}
+
+        {screen === "register-sales" && selectedEmployee && (
+          <div className="mx-auto w-full max-w-lg space-y-4">
+            <button type="button" disabled={punching} onClick={() => {
+              if (registerSalesScreen.returnTo === "sales-view") void openSalesView();
+              else setScreen("actions");
+            }} className="text-sm text-muted-foreground">
+              ← {registerSalesScreen.returnTo === "sales-view" ? "日別一覧に戻る" : "打刻画面に戻る"}
+            </button>
+            {registerSalesScreen.clockOut && (
+              <button type="button" disabled={punching} onClick={() => void handlePunch("CLOCK_OUT")}
+                className="min-h-12 w-full rounded-xl bg-rose-700 px-4 font-semibold text-white disabled:opacity-50">
+                {punching ? "退勤を記録中…" : "退勤する"}
+              </button>
+            )}
+            <KioskRegisterSales key={registerSalesScreen.day} employeeId={selectedEmployee.id} pin={pin} day={registerSalesScreen.day} />
           </div>
         )}
 

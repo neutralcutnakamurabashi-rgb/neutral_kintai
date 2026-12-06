@@ -34,12 +34,13 @@ async function roster(db: Prisma.TransactionClient) {
   `;
 }
 
-function saleRow(db: Prisma.TransactionClient, id: string, lock = false) {
+function saleRow(db: Prisma.TransactionClient, id: string, lock = false, allowedStore?: string) {
   // Only the register's single owner account is eligible in the attendance app.
   return db.$queryRaw<SaleRow[]>`
     SELECT account_id, store_id, staff_id, registered_at, md5(sale_json::text) AS revision, sale_json
     FROM neutral_register.sales WHERE id = ${id}
     AND account_id = (SELECT MIN(account_id) FROM neutral_register.sales HAVING MIN(account_id) = MAX(account_id))
+    ${allowedStore ? Prisma.sql`AND store_id = ${allowedStore}` : Prisma.empty}
     ${lock ? Prisma.sql`FOR UPDATE` : Prisma.empty}
   `;
 }
@@ -71,9 +72,9 @@ function editModel(row: SaleRow, directory: Choice[]) {
   };
 }
 
-export async function getRegisterSaleForEdit(id: string) {
+export async function getRegisterSaleForEdit(id: string, allowedStore?: string) {
   if (!receiptId.test(id)) return null;
-  const [[row], people] = await Promise.all([saleRow(prisma, id), roster(prisma)]);
+  const [[row], people] = await Promise.all([saleRow(prisma, id, false, allowedStore), roster(prisma)]);
   if (!row || (row.sale_json.status ?? "active") !== "active") return null;
   return { ...editModel(row, people), registeredAt: row.registered_at };
 }
@@ -150,9 +151,12 @@ export function correctedRegisterSale(row: SaleRow, directory: Choice[], edit: S
   return { sale: { ...base, customers, items: validItems, total, customerCount: customers.length }, staffId: customers[0].staffId };
 }
 
-export async function recordRegisterSaleEdit(db: Prisma.TransactionClient, id: string, actorId: string, edit: SaleEdit) {
+export async function recordRegisterSaleEdit(
+  db: Prisma.TransactionClient, id: string, actorId: string, edit: SaleEdit, allowedStore?: string,
+) {
   if (!receiptId.test(id)) return { error: "会計が見つかりません。" };
-  const [before] = await saleRow(db, id, true);
+  if (allowedStore && edit.storeId !== allowedStore) return { error: "会計の店舗変更はオーナーに依頼してください。" };
+  const [before] = await saleRow(db, id, true, allowedStore);
   if (!before || (before.sale_json.status ?? "active") !== "active") return { error: "修正できる会計が見つかりません。" };
   if (before.revision !== edit.revision) return { error: "会計はすでに更新されています。再読み込みしてから修正してください。" };
   const corrected = correctedRegisterSale(before, await roster(db), edit);

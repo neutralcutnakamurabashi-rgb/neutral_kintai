@@ -26,9 +26,10 @@ function SelectField({ name, label, options, value, onChange }: {
   );
 }
 
-export function RegisterSaleEditForm({ action, model }: {
+export function RegisterSaleEditForm({ action, model, fixedStore }: {
   action: (previous: string | null, data: FormData) => Promise<string | null>;
   model: Model;
+  fixedStore?: string;
 }) {
   const [error, submit, pending] = useActionState(action, null);
   const [store, setStore] = useState(model.storeId);
@@ -47,7 +48,12 @@ export function RegisterSaleEditForm({ action, model }: {
       <input name="revision" type="hidden" value={model.revision} />
       <fieldset disabled={pending} className="min-w-0 space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
-          <SelectField name="storeId" label="店舗" options={fields.stores} value={store} onChange={setStore} />
+          {fixedStore ? (
+            <div className="grid gap-1 text-sm">
+              <span>店舗</span><p className={fieldClass + " flex items-center"}>{fixedStore}</p>
+              <input name="storeId" type="hidden" value={model.storeId} />
+            </div>
+          ) : <SelectField name="storeId" label="店舗" options={fields.stores} value={store} onChange={setStore} />}
           <SelectField name="payment" label="決済方法" options={fields.payments} value={payment} onChange={setPayment} />
         </div>
         {model.editable ? (
