@@ -1,4 +1,9 @@
 const JST_TIMEZONE = "Asia/Tokyo";
+const jstHourFormatter = new Intl.DateTimeFormat("ja-JP", {
+  timeZone: JST_TIMEZONE,
+  hour: "2-digit",
+  hourCycle: "h23",
+});
 
 export function formatJstDateKey(date: Date): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: JST_TIMEZONE }).format(
@@ -23,6 +28,10 @@ export function formatJstTime(date: Date): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+export function formatJstHour(date: Date): string {
+  return jstHourFormatter.format(date).slice(0, 2);
 }
 
 export function formatJstDateLabel(dateKey: string): string {

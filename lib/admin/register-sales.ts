@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
-import { formatJstDateKey, getJstDayBounds } from "@/lib/time/dates";
+import { formatJstDateKey, formatJstHour, getJstDayBounds } from "@/lib/time/dates";
 
 export const registerStores = [
   { id: "nakamurabashi", label: "中村橋店" },
@@ -114,6 +114,7 @@ export function summarizeRegisterReceipts(
   const staffTotals = new Map<string, StaffTotal>();
   const storeTotals = new Map<string, Totals & Choice>();
   const paymentTotals = new Map(registerPayments.map((payment) => [payment, emptyTotals()]));
+  const hourlyTotals = new Map<string, Totals>();
   const matched = [];
   for (const row of rows) {
     const receipt = describeRegisterReceipt(row);
@@ -125,6 +126,10 @@ export function summarizeRegisterReceipts(
     matched.push({ receipt, total, customers });
     if (receipt.status !== "active") continue;
     tally(totals, total, customers);
+    const hour = formatJstHour(receipt.time);
+    const hourlyTotal = hourlyTotals.get(hour) ?? emptyTotals();
+    tally(hourlyTotal, total, customers);
+    hourlyTotals.set(hour, hourlyTotal);
     const payment = receipt.payment?.trim() || "決済方法不明";
     const paymentTotal = paymentTotals.get(payment) ?? emptyTotals();
     tally(paymentTotal, total, customers);
@@ -147,6 +152,7 @@ export function summarizeRegisterReceipts(
   const page = Math.min(pageCount, filters.page);
   return {
     totals,
+    hourlyTotals: [...hourlyTotals].sort(([a], [b]) => a.localeCompare(b)).map(([hour, totals]) => ({ hour, ...totals })),
     paymentTotals: [...paymentTotals].map(([payment, totals]) => ({ payment, ...totals })),
     storeTotals: [...storeTotals.values()].sort((a, b) => b.total - a.total),
     staffTotals: [...staffTotals.values()].sort((a, b) => b.total - a.total),

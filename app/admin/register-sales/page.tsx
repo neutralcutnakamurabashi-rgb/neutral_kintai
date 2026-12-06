@@ -80,6 +80,15 @@ export default async function RegisterSalesPage({
                   entry.payment, yen(entry.total), count(entry.receipts, "件"),
                 ])} />
               </SectionBlock>
+              <SectionBlock title="時間帯別の売上・客数">
+                <p className="text-sm text-muted-foreground">選んだ期間の会計を、登録時刻（日本時間）で1時間ごとに集計します。</p>
+                {data.hourlyTotals.length ? (
+                  <DataTable headers={["時間帯", filters.staff ? "担当分売上" : "売上", filters.staff ? "担当客数" : "客数"]}
+                    rows={data.hourlyTotals.map(({ hour, total, customers }) => [
+                      `${hour}:00〜${hour}:59`, yen(total), count(customers, "人"),
+                    ])} />
+                ) : <p className="text-sm text-muted-foreground">選択した条件の集計対象はありません。</p>}
+              </SectionBlock>
               {data.matches ? (
                 <>
                   <SectionBlock title="店舗別の集計">
