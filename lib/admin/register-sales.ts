@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
-import { formatJstDateKey, formatJstHour, getJstDayBounds } from "@/lib/time/dates";
+import { formatJstDateKey, formatJstHour, formatJstTime, getJstDayBounds } from "@/lib/time/dates";
 
 export const registerStores = [
   { id: "nakamurabashi", label: "中村橋店" },
@@ -15,6 +15,7 @@ export const receiptPageSize = 50;
 
 export type Choice = { id: string; label: string };
 type Item = Choice & { quantity: number; price: number; kind?: "base" | "extra" };
+type Backfill = { actorId: string; reason: string; addedAt: string; timeKnown: boolean };
 export type Customer = { staffId?: string; staffName?: string; menuId?: string; extraCount?: number; age: string; gender: string };
 export type RegisterSale = {
   storeId?: string;
@@ -28,6 +29,8 @@ export type RegisterSale = {
   customerCount?: number;
   customers?: Customer[];
   items?: Item[];
+  retailItems?: (Choice & { quantity: number; price: number })[];
+  backfill?: Backfill;
   menu?: Omit<Item, "quantity">;
   addon?: Omit<Item, "quantity"> | null;
 };
@@ -36,15 +39,23 @@ type StaffPortion = Choice & { total: number; customers: number };
 
 type Search = Record<string, string | string[] | undefined>;
 const first = (value: Search[string]) => Array.isArray(value) ? value[0] : value;
-function dateKey(value: string | undefined, fallback: string) {
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return fallback;
+export function registerSaleDateKey(value: string | undefined) {
+  if (!value || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) return null;
   const date = new Date(value + "T12:00:00+09:00");
-  return Number.isFinite(date.getTime()) && formatJstDateKey(date) === value ? value : fallback;
+  return Number.isFinite(date.getTime()) && formatJstDateKey(date) === value ? value : null;
+}
+
+export function formatRegisterSaleDateTime(date: Date, timeKnown = true) {
+  return formatJstDateKey(date) + (timeKnown ? " " + formatJstTime(date) : "");
+}
+
+export function registerRetailTotal(sale: Pick<RegisterSale, "retailItems">) {
+  return (sale.retailItems ?? []).reduce((sum, { price, quantity }) => sum + price * quantity, 0);
 }
 
 export function registerSalesFilters(params: Search, today = formatJstDateKey(new Date())) {
-  const from = dateKey(first(params.from), today.slice(0, 7) + "-01");
-  const through = dateKey(first(params.through), today);
+  const from = registerSaleDateKey(first(params.from)) ?? today.slice(0, 7) + "-01";
+  const through = registerSaleDateKey(first(params.through)) ?? today;
   const start = getJstDayBounds(from).start;
   const end = getJstDayBounds(through).end;
   const rawPage = Number(first(params.page));
@@ -93,6 +104,9 @@ export function describeRegisterReceipt(row: ReceiptRow) {
     staff: [...staff.values()],
     customers,
     items,
+    retailItems: sale.retailItems ?? [],
+    retailTotal: registerRetailTotal(sale),
+    backfill: sale.backfill,
     status: sale.status ?? "active",
   };
 }
@@ -113,8 +127,8 @@ export function summarizeRegisterReceipts(
   const totals = emptyTotals();
   const staffTotals = new Map<string, StaffTotal>();
   const storeTotals = new Map<string, Totals & Choice>();
-  const paymentTotals = new Map(registerPayments.map((payment) => [payment, emptyTotals()]));
-  const hourlyTotals = new Map<string, Totals>();
+  const paymentTotals = new Map(registerPayments.map((payment) => [payment, { ...emptyTotals(), retailTotal: 0 }]));
+  const hourlyTotals = new Map<string | null, Totals>();
   const matched = [];
   for (const row of rows) {
     const receipt = describeRegisterReceipt(row);
@@ -126,13 +140,14 @@ export function summarizeRegisterReceipts(
     matched.push({ receipt, total, customers });
     if (receipt.status !== "active") continue;
     tally(totals, total, customers);
-    const hour = formatJstHour(receipt.time);
+    const hour = receipt.backfill?.timeKnown === false ? null : formatJstHour(receipt.time);
     const hourlyTotal = hourlyTotals.get(hour) ?? emptyTotals();
     tally(hourlyTotal, total, customers);
     hourlyTotals.set(hour, hourlyTotal);
     const payment = receipt.payment?.trim() || "決済方法不明";
-    const paymentTotal = paymentTotals.get(payment) ?? emptyTotals();
+    const paymentTotal = paymentTotals.get(payment) ?? { ...emptyTotals(), retailTotal: 0 };
     tally(paymentTotal, total, customers);
+    if (!filters.staff) paymentTotal.retailTotal += receipt.retailTotal;
     paymentTotals.set(payment, paymentTotal);
     const shop = storeTotals.get(receipt.store.id) ?? { ...receipt.store, ...emptyTotals() };
     tally(shop, total, customers);
@@ -152,7 +167,7 @@ export function summarizeRegisterReceipts(
   const page = Math.min(pageCount, filters.page);
   return {
     totals,
-    hourlyTotals: [...hourlyTotals].sort(([a], [b]) => a.localeCompare(b)).map(([hour, totals]) => ({ hour, ...totals })),
+    hourlyTotals: [...hourlyTotals].sort(([a], [b]) => (a ?? "24").localeCompare(b ?? "24")).map(([hour, totals]) => ({ hour, ...totals })),
     paymentTotals: [...paymentTotals].map(([payment, totals]) => ({ payment, ...totals })),
     storeTotals: [...storeTotals.values()].sort((a, b) => b.total - a.total),
     staffTotals: [...staffTotals.values()].sort((a, b) => b.total - a.total),

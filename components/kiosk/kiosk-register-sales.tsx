@@ -107,7 +107,7 @@ export function KioskRegisterSales({ employeeId, pin, day }: {
                 {data.receipts.map((receipt) => <li key={receipt.id} className="rounded-lg border bg-card p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                     <div>
-                      <p>{formatJstTime(new Date(receipt.time))}　{receipt.store.label}</p>
+                      <p>{receipt.timeKnown === false ? "時刻不明" : formatJstTime(new Date(receipt.time))}　{receipt.store.label}</p>
                       <p className="text-muted-foreground">{formatSalesYen(receipt.amount)}・{receipt.customerCount}人・{receipt.payment}</p>
                     </div>
                     {data.requested.includes(receipt.id) ? <span className="text-muted-foreground">依頼済み</span> : (

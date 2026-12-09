@@ -4,7 +4,7 @@ import { AdminShell, DataTable, SectionBlock, StatCard } from "@/components/layo
 import { requireRegisterSaleAccess } from "@/lib/admin/register-sale-access";
 import { getPendingSaleRequests } from "@/lib/admin/register-sale-requests";
 import { registerSalesCutover, sakuradaiSalesCutover } from "@/lib/sales/register-sales-cutover";
-import { getRegisterSales, registerSalesFilters } from "@/lib/admin/register-sales";
+import { formatRegisterSaleDateTime, getRegisterSales, registerSalesFilters } from "@/lib/admin/register-sales";
 import { formatJstDateKey, formatJstTime } from "@/lib/time/dates";
 
 import { closeSaleRequest } from "./request-actions";
@@ -35,6 +35,10 @@ export default async function RegisterSalesPage({
   const pageHref = (page: number) => "/admin/register-sales?" + new URLSearchParams({
     from: filters.from, through: filters.through, store: filters.store, staff: filters.staff, page: String(page),
   });
+  const addHref = "/admin/register-sales/new?" + new URLSearchParams({
+    day: filters.from === filters.through ? filters.from : "", store: filters.store,
+  });
+  const added = typeof params.added === "string" && /^[\da-f-]{36}$/i.test(params.added) ? params.added : null;
 
   return (
     <AdminShell
@@ -42,12 +46,16 @@ export default async function RegisterSalesPage({
       periodLabel={`${filters.from} 〜 ${filters.through}`}
       actions={
         <>
+          <Link href={addHref} className={linkClass}>会計を後日追加</Link>
           <Link href={registerUrl} target="_blank" rel="noreferrer" className={linkClass}>売上登録を開く</Link>
           {access.role === "OWNER" && <Link href={registerUrl + "device-admin"} target="_blank" rel="noreferrer" className={linkClass}>端末設定</Link>}
         </>
       }
     >
       <div className="space-y-6">
+        {added && <p role="status" className="rounded-xl bg-card p-3 text-sm">
+          会計を追加しました。 <Link href={`/admin/register-sales/${added}/edit`} className="underline">追加した会計を開く</Link>
+        </p>}
         {params.saved === "1" && <p role="status" className="rounded-xl bg-card p-3 text-sm">会計を修正しました。</p>}
         {params.cancelled === "1" && <p role="status" className="rounded-xl bg-card p-3 text-sm">会計を取り消しました。売上・客数の集計に反映済みです。</p>}
         {cutover && formatJstDateKey(new Date()) < cutover && (
@@ -68,7 +76,7 @@ export default async function RegisterSalesPage({
                   {formatJstDateKey(request.requestedAt)} {formatJstTime(request.requestedAt)}
                 </span></div>,
                 <div key="sale" className="min-w-36">
-                  {request.storeName}・{yen(request.amount)}<br />{formatJstDateKey(request.registeredAt)} {formatJstTime(request.registeredAt)}
+                  {request.storeName}・{yen(request.amount)}<br />{formatRegisterSaleDateTime(request.registeredAt, request.timeKnown)}
                 </div>,
                 <p key="reason" className="whitespace-pre-wrap break-words">{request.reason}</p>,
                 <div key="actions" className="flex flex-wrap gap-2">
@@ -119,16 +127,16 @@ export default async function RegisterSalesPage({
                 <StatCard label="会計件数" value={count(data.totals.receipts, "件")} />
               </div>
               <SectionBlock title="決済方法別の集計">
-                <DataTable headers={["決済方法", filters.staff ? "担当分売上" : "売上", "会計件数"]} rows={data.paymentTotals.map((entry) => [
-                  entry.payment, yen(entry.total), count(entry.receipts, "件"),
+                <DataTable headers={["決済方法", filters.staff ? "担当分売上" : "施術売上", ...(!filters.staff ? ["店販込み"] : []), "会計件数"]} rows={data.paymentTotals.map((entry) => [
+                  entry.payment, yen(entry.total), ...(!filters.staff ? [yen(entry.total + entry.retailTotal)] : []), count(entry.receipts, "件"),
                 ])} />
               </SectionBlock>
               <SectionBlock title="時間帯別の売上・客数">
-                <p className="text-sm text-muted-foreground">選んだ期間の会計を、登録時刻（日本時間）で1時間ごとに集計します。</p>
+                <p className="text-sm text-muted-foreground">会計時刻（日本時間）で1時間ごとに集計します。後日追加で時刻が未入力の会計は「時刻不明」に集計します。</p>
                 {data.hourlyTotals.length ? (
                   <DataTable headers={["時間帯", filters.staff ? "担当分売上" : "売上", filters.staff ? "担当客数" : "客数"]}
                     rows={data.hourlyTotals.map(({ hour, total, customers }) => [
-                      `${hour}:00〜${hour}:59`, yen(total), count(customers, "人"),
+                      hour === null ? "時刻不明" : `${hour}:00〜${hour}:59`, yen(total), count(customers, "人"),
                     ])} />
                 ) : <p className="text-sm text-muted-foreground">選択した条件の集計対象はありません。</p>}
               </SectionBlock>
@@ -145,20 +153,24 @@ export default async function RegisterSalesPage({
                     ])} />
                   </SectionBlock>
                   <SectionBlock title="会計明細">
-                    <p className="text-sm text-muted-foreground">登録時刻は日本時間です。複数の担当者がいる会計は、会計全体と担当分を表示します。</p>
-                    <DataTable headers={["登録日時", "店舗", "担当者", "メニュー・追加", "性別・年代", "決済", "金額", "客数・状態", "操作"]} rows={data.receipts.map(({ receipt, total, customers }) => [
+                    <p className="text-sm text-muted-foreground">会計日時は日本時間です。複数の担当者がいる会計は、会計全体と担当分を表示します。</p>
+                    <DataTable headers={["会計日時", "店舗", "担当者", "メニュー・追加", "性別・年代", "決済", "金額", "客数・状態", "操作"]} rows={data.receipts.map(({ receipt, total, customers }) => [
                       <div key="time" className="whitespace-nowrap">
-                        {formatJstDateKey(receipt.time)} {formatJstTime(receipt.time)}
-                        <details className="mt-1 text-xs text-muted-foreground">
-                          <summary>会計ID</summary>
+                        {formatRegisterSaleDateTime(receipt.time, receipt.backfill?.timeKnown)}
+                        <details className="mt-1 max-w-52 text-xs text-muted-foreground">
+                          <summary>{receipt.backfill ? "後日追加の記録" : "会計ID"}</summary>
                           <span className="break-all whitespace-normal">{receipt.id}</span>
+                          {receipt.backfill && <>
+                            <p>追加日時 {formatRegisterSaleDateTime(new Date(receipt.backfill.addedAt))}</p>
+                            <p className="whitespace-pre-wrap break-words">{receipt.backfill.reason}</p>
+                          </>}
                         </details>
                       </div>,
                       receipt.store.label,
                       <ul key="staff" className="min-w-28">{receipt.staff.map((staff) => (
                         <li key={staff.id}>{staff.label} · {yen(staff.total)} · {count(staff.customers, "人")}</li>
                       ))}</ul>,
-                      <ul key="items" className="min-w-32">{receipt.items.map((item) => (
+                      <ul key="items" className="min-w-32">{[...receipt.items, ...receipt.retailItems].map((item) => (
                         <li key={item.id}>{item.label} · {yen(item.price)} × {item.quantity}</li>
                       ))}</ul>,
                       <ul key="customers" className="min-w-28">{receipt.customers.map((person, index) => (
@@ -170,6 +182,9 @@ export default async function RegisterSalesPage({
                       receipt.payment,
                       <div key="total" className="whitespace-nowrap">
                         {yen(total)}
+                        {receipt.retailItems.length > 0 && <p className="text-xs text-muted-foreground">
+                          店販込み {yen(receipt.total + receipt.retailTotal)}
+                        </p>}
                         {filters.staff && <p className="text-xs text-muted-foreground">会計全体 {yen(receipt.total)}</p>}
                       </div>,
                       `${count(customers, "人")} · ${statusLabels[receipt.status] ?? receipt.status}`,

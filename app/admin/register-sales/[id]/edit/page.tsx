@@ -5,7 +5,8 @@ import { AdminShell } from "@/components/layout/admin-shell";
 import { RegisterSaleEditForm } from "@/components/admin/register-sale-edit-form";
 import { requireRegisterSaleAccess } from "@/lib/admin/register-sale-access";
 import { getRegisterSaleForEdit } from "@/lib/admin/register-sale-edit";
-import { formatJstDateKey, formatJstTime } from "@/lib/time/dates";
+import { formatRegisterSaleDateTime } from "@/lib/admin/register-sales";
+import { formatJstDateKey } from "@/lib/time/dates";
 import { saveRegisterSale } from "./actions";
 
 export default async function RegisterSaleEditPage({ params }: { params: Promise<{ id: string }> }) {
@@ -13,7 +14,7 @@ export default async function RegisterSaleEditPage({ params }: { params: Promise
   const { id } = await params;
   const data = await getRegisterSaleForEdit(id, access.store?.id);
   if (!data) notFound();
-  const { registeredAt, ...model } = data;
+  const { registeredAt, revision, backfill, ...model } = data;
   const day = formatJstDateKey(registeredAt);
   const list = "/admin/register-sales?" + new URLSearchParams({ from: day, through: day });
 
@@ -21,8 +22,8 @@ export default async function RegisterSaleEditPage({ params }: { params: Promise
     <AdminShell title="会計を修正">
       <div className="max-w-4xl space-y-4">
         <Link href={list} className="text-sm underline">会計一覧に戻る</Link>
-        <p className="text-sm">登録日時 {day} {formatJstTime(registeredAt)} · 修正前の金額 ¥{data.total.toLocaleString("ja-JP")}</p>
-        <RegisterSaleEditForm action={saveRegisterSale.bind(null, id)} model={model} fixedStore={access.store?.label} />
+        <p className="text-sm">会計日時 {formatRegisterSaleDateTime(registeredAt, backfill?.timeKnown)} · 修正前の金額 ¥{data.total.toLocaleString("ja-JP")}</p>
+        <RegisterSaleEditForm action={saveRegisterSale.bind(null, id)} model={model} fixedStore={access.store?.label} revision={revision} />
       </div>
     </AdminShell>
   );

@@ -26,12 +26,25 @@ type SaleRow = {
 };
 type CustomerDraft = { staffId: string; menuId: string; gender: string; age: string; extraCount: number };
 type SaleChange = { reason: string; revision: string };
-type SaleEdit = SaleChange & { storeId: string; payment: string; customers: CustomerDraft[] };
+type SaleDetails = { storeId: string; payment: string; customers: CustomerDraft[] };
+type SaleEdit = SaleChange & SaleDetails;
 
-async function roster(db: Prisma.TransactionClient) {
+export async function registerSaleDirectory(db: Prisma.TransactionClient) {
   return db.$queryRaw<Choice[]>`
     SELECT id, label FROM neutral_register.staff_directory ORDER BY display_order NULLS LAST, sort_order, id
   `;
+}
+
+export function registerSaleFields(staff: Choice[]) {
+  return {
+    stores: registerStores,
+    payments: asOptions(registerPayments),
+    staff,
+    menus: [...menus],
+    addon,
+    genders: asOptions(genders),
+    ages: asOptions(ages),
+  };
 }
 
 function saleRow(db: Prisma.TransactionClient, id: string, lock = false, allowedStore?: string) {
@@ -74,9 +87,9 @@ function editModel(row: SaleRow, directory: Choice[]) {
 
 export async function getRegisterSaleForEdit(id: string, allowedStore?: string) {
   if (!receiptId.test(id)) return null;
-  const [[row], people] = await Promise.all([saleRow(prisma, id, false, allowedStore), roster(prisma)]);
+  const [[row], people] = await Promise.all([saleRow(prisma, id, false, allowedStore), registerSaleDirectory(prisma)]);
   if (!row || (row.sale_json.status ?? "active") !== "active") return null;
-  return { ...editModel(row, people), registeredAt: row.registered_at };
+  return { ...editModel(row, people), registeredAt: row.registered_at, backfill: row.sale_json.backfill };
 }
 
 export async function getRegisterSaleForCancellation(id: string) {
@@ -86,6 +99,7 @@ export async function getRegisterSaleForCancellation(id: string) {
   return {
     revision: row.revision,
     registeredAt: row.registered_at,
+    backfill: row.sale_json.backfill,
     storeId: row.store_id,
     storeName: registerStores.find(({ id }) => id === row.store_id)?.label ?? row.sale_json.storeName ?? row.store_id,
     total: row.sale_json.total,
@@ -94,17 +108,25 @@ export async function getRegisterSaleForCancellation(id: string) {
   };
 }
 
-export function parseRegisterSaleChange(form: FormData): SaleChange | null {
+export function parseRegisterSaleReason(form: FormData) {
   const reason = form.get("reason");
+  return typeof reason === "string" && reason.trim() && reason.trim().length <= 500 ? reason.trim() : null;
+}
+
+export function parseRegisterSaleChange(form: FormData): SaleChange | null {
+  const reason = parseRegisterSaleReason(form);
   const revision = form.get("revision");
-  if (typeof reason !== "string" || !reason.trim() || reason.trim().length > 500
-    || typeof revision !== "string" || !/^[a-f0-9]{32}$/.test(revision.trim())) return null;
-  return { reason: reason.trim(), revision: revision.trim() };
+  if (!reason || typeof revision !== "string" || !/^[a-f0-9]{32}$/.test(revision.trim())) return null;
+  return { reason, revision: revision.trim() };
 }
 
 export function parseRegisterSaleEdit(form: FormData): SaleEdit | null {
   const change = parseRegisterSaleChange(form);
-  if (!change) return null;
+  const details = parseRegisterSaleDetails(form);
+  return change && details ? { ...change, ...details } : null;
+}
+
+export function parseRegisterSaleDetails(form: FormData): SaleDetails | null {
   const value = (name: string) => String(form.get(name) ?? "").trim();
   const fields = ["staffId", "menuId", "gender", "age", "extraCount"].map((name) => form.getAll(name).map(String));
   const size = fields[0].length;
@@ -113,26 +135,34 @@ export function parseRegisterSaleEdit(form: FormData): SaleEdit | null {
     staffId, menuId: fields[1][i], gender: fields[2][i], age: fields[3][i], extraCount: Number(fields[4][i]),
   }));
   if (customers.some(({ extraCount }, i) => !/^\d+$/.test(fields[4][i]) || !Number.isSafeInteger(extraCount) || extraCount < 0)) return null;
-  return { ...change, storeId: value("storeId"), payment: value("payment"), customers };
+  return { storeId: value("storeId"), payment: value("payment"), customers };
 }
+
+const find = (items: Choice[], id: string) => items.find((item) => item.id === id);
 
 export function correctedRegisterSale(row: SaleRow, directory: Choice[], edit: SaleEdit) {
   const model = editModel(row, directory);
-  const find = (items: Choice[], id: string) => items.find((item) => item.id === id);
   const store = find(model.fields.stores, edit.storeId);
   if (!store || !find(model.fields.payments, edit.payment)) return null;
   const base = { ...row.sale_json, storeId: store.id, storeName: store.label, payment: edit.payment };
   if (!model.editable) return edit.customers.length ? null : { sale: base, staffId: row.staff_id };
   if (!edit.customers.length) return null;
+  const corrected = buildRegisterSale(base, model.fields, edit.customers);
+  return corrected && { ...corrected, staffId: edit.customers[0].staffId };
+}
 
-  const labels = new Map(model.fields.staff.map(({ id, label }) => [id, label]));
+export function buildRegisterSale(
+  base: RegisterSale, fields: { staff: Choice[]; menus: Choice[]; genders: Choice[]; ages: Choice[] },
+  drafts: CustomerDraft[],
+) {
+  const labels = new Map(fields.staff.map(({ id, label }) => [id, label]));
   const items = new Map([...menus, addon].map((item) => [item.id as string, { ...item }]));
-  const originalLabels = new Map((row.sale_json.customers ?? []).map(({ staffId, staffName }) => [staffId, staffName]));
-  const originalItems = row.sale_json.items ?? [];
+  const originalLabels = new Map((base.customers ?? []).map(({ staffId, staffName }) => [staffId, staffName]));
+  const originalItems = base.items ?? [];
   const quantities = new Map<string, number>();
-  for (const customer of edit.customers) {
-    if (!labels.has(customer.staffId) || !find(model.fields.menus, customer.menuId)
-      || !find(model.fields.genders, customer.gender) || !find(model.fields.ages, customer.age)) return null;
+  for (const customer of drafts) {
+    if (!labels.has(customer.staffId) || !find(fields.menus, customer.menuId)
+      || !find(fields.genders, customer.gender) || !find(fields.ages, customer.age)) return null;
     quantities.set(customer.menuId, (quantities.get(customer.menuId) ?? 0) + 1);
     if (customer.extraCount) quantities.set(addon.id, (quantities.get(addon.id) ?? 0) + customer.extraCount);
   }
@@ -145,10 +175,10 @@ export function correctedRegisterSale(row: SaleRow, directory: Choice[], edit: S
   const validItems = correctedItems.filter((item) => item !== null);
   const total = validItems.reduce((sum, item) => sum + item.quantity * item.price, 0);
   if (!Number.isSafeInteger(total) || total < 0) return null;
-  const customers = edit.customers.map((customer) => ({
+  const customers = drafts.map((customer) => ({
     ...customer, staffName: originalLabels.get(customer.staffId) ?? labels.get(customer.staffId),
   }));
-  return { sale: { ...base, customers, items: validItems, total, customerCount: customers.length }, staffId: customers[0].staffId };
+  return { sale: { ...base, customers, items: validItems, total, customerCount: customers.length } };
 }
 
 export async function recordRegisterSaleEdit(
@@ -159,7 +189,7 @@ export async function recordRegisterSaleEdit(
   const [before] = await saleRow(db, id, true, allowedStore);
   if (!before || (before.sale_json.status ?? "active") !== "active") return { error: "修正できる会計が見つかりません。" };
   if (before.revision !== edit.revision) return { error: "会計はすでに更新されています。再読み込みしてから修正してください。" };
-  const corrected = correctedRegisterSale(before, await roster(db), edit);
+  const corrected = correctedRegisterSale(before, await registerSaleDirectory(db), edit);
   if (!corrected) return { error: "店舗・担当者・メニューと入力内容を確認してください。" };
   const after = JSON.stringify(corrected.sale);
   const updated = await db.$executeRaw`

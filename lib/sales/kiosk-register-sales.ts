@@ -35,7 +35,7 @@ export async function readEmployeeRegisterReceipts(employeeId: string, from: str
     if (!usesRegisterSales(day, receipt.store.id)) return [];
     return [{
       id: receipt.id, store: receipt.store, time: receipt.time.toISOString(),
-      day, payment: receipt.payment,
+      day, payment: receipt.payment, timeKnown: receipt.backfill?.timeKnown ?? true,
       amount: staff.total, customerCount: staff.customers,
     }];
   });
