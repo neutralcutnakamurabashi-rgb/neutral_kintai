@@ -2,6 +2,7 @@ import { formatJstDateKey } from "@/lib/time/dates";
 
 export const sakuradaiRegisterStore = "sakuradai";
 const productionCutoverDate = "2026-12-08";
+const productionSakuradaiCutoverDate = "2026-12-11";
 
 export function isSalesDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -20,7 +21,8 @@ export function isSakuradaiStoreName(name?: string) {
 }
 
 export function sakuradaiSalesCutover() {
-  const value = process.env.REGISTER_SALES_SAKURADAI_CUTOVER_DATE;
+  const value = process.env.REGISTER_SALES_SAKURADAI_CUTOVER_DATE
+    ?? (process.env.VERCEL_ENV === "production" ? productionSakuradaiCutoverDate : "");
   return value && isSalesDate(value) ? value : null;
 }
 

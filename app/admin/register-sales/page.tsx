@@ -26,6 +26,7 @@ export default async function RegisterSalesPage({
   const params = await searchParams;
   const filters = registerSalesFilters(access.store ? { ...params, store: access.store.id } : params);
   const cutover = registerSalesCutover();
+  const sakuradaiCutover = sakuradaiSalesCutover();
   const [data, requests] = await Promise.all([getRegisterSales(filters).catch((error: unknown) => {
     console.error("Unable to load register sales", error instanceof Error ? error.name : "Unknown");
     return null;
@@ -61,8 +62,12 @@ export default async function RegisterSalesPage({
         {cutover && formatJstDateKey(new Date()) < cutover && (
           <p className="rounded-xl bg-card p-3 text-sm">桜台店を除き、退勤時の売上・客数の自動集計は {cutover} から始まります。</p>
         )}
-        {cutover && !sakuradaiSalesCutover() && (!access.store || access.store.id === "sakuradai") && (
-          <p className="rounded-xl bg-card p-3 text-sm">桜台店の退勤時売上は、売上登録アプリの運用を始めるまで手入力です。</p>
+        {cutover && (!access.store || access.store.id === "sakuradai") && (
+          <p className="rounded-xl bg-card p-3 text-sm">
+            {sakuradaiCutover
+              ? `桜台店の退勤時の売上・客数は ${sakuradaiCutover > cutover ? sakuradaiCutover : cutover} 分から自動集計します。`
+              : "桜台店の退勤時売上は、売上登録アプリの運用を始めるまで手入力です。"}
+          </p>
         )}
         {cutover && requests?.length === 0 && (
           <SectionBlock title="会計の修正依頼"><p className="text-sm text-muted-foreground">未対応の依頼はありません。</p></SectionBlock>
