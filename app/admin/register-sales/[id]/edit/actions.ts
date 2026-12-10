@@ -8,11 +8,12 @@ import { parseRegisterSaleEdit, recordRegisterSaleEdit } from "@/lib/admin/regis
 import { prisma } from "@/lib/prisma";
 import { formatJstDateKey } from "@/lib/time/dates";
 
-export async function saveRegisterSale(id: string, _previous: string | null, form: FormData) {
+export async function saveRegisterSale(id: string, requestId: string | undefined, _previous: string | null, form: FormData) {
   const access = await requireRegisterSaleAccess();
   const edit = parseRegisterSaleEdit(form);
   if (!edit) return "入力内容と修正理由を確認してください。";
-  const result = await prisma.$transaction((tx) => recordRegisterSaleEdit(tx, id, access.userId, edit, access.store?.id))
+  const result = await prisma.$transaction((tx) =>
+    recordRegisterSaleEdit(tx, id, access.userId, edit, { allowedStore: access.store?.id, requestId }))
     .catch((error: unknown) => {
       console.error("Unable to save register sales correction", error instanceof Error ? error.name : "Unknown");
       return { error: "保存できませんでした。時間をおいて再試行してください。" };

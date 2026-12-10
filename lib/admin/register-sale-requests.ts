@@ -2,8 +2,10 @@ import { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
 
+const requestIdPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
+
 export async function getPendingSaleRequestReason(id: string, accountId: string, saleId: string) {
-  if (!/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(id)) return null;
+  if (!requestIdPattern.test(id)) return null;
   const [request] = await prisma.$queryRaw<{ id: string; reason: string }[]>`
     SELECT id, reason FROM neutral_register.sale_change_requests
     WHERE id = ${id}::uuid AND account_id = ${accountId} AND sale_id = ${saleId} AND resolved_at IS NULL
@@ -28,11 +30,18 @@ export async function getPendingSaleRequests(storeId?: string) {
   `;
 }
 
-export async function resolveSaleRequest(id: string, actorId: string, storeId?: string) {
-  return prisma.$executeRaw`
+export async function resolveSaleRequest(
+  id: string,
+  actorId: string,
+  { storeId, sale }: { storeId?: string; sale?: { accountId: string; id: string } },
+  db: Prisma.TransactionClient = prisma,
+) {
+  if (!requestIdPattern.test(id)) return 0;
+  return db.$executeRaw`
     UPDATE neutral_register.sale_change_requests r SET resolved_at = CURRENT_TIMESTAMP, resolved_by = ${actorId}
     FROM neutral_register.sales s
     WHERE r.id = ${id}::uuid AND r.resolved_at IS NULL AND s.account_id = r.account_id AND s.id = r.sale_id
       ${storeId ? Prisma.sql`AND s.store_id = ${storeId}` : Prisma.empty}
+      ${sale ? Prisma.sql`AND r.account_id = ${sale.accountId} AND r.sale_id = ${sale.id}` : Prisma.empty}
   `;
 }

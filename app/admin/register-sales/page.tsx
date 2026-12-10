@@ -87,12 +87,13 @@ export default async function RegisterSalesPage({
                 <div key="actions" className="flex flex-wrap gap-2">
                   {request.status === "active" ? (
                     <>
-                      <Link className={linkClass} href={receipt + "/edit?" + new URLSearchParams({ request: request.id })}>修正</Link>
+                      <Link className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+                        href={receipt + "/edit?" + new URLSearchParams({ request: request.id })}>修正</Link>
                       {access.role === "OWNER" && <Link className={linkClass + " text-destructive"} href={receipt + "/cancel"}>取消</Link>}
                     </>
                   ) : <span className="px-1 py-2 text-sm">取消済み</span>}
                   <form action={closeSaleRequest.bind(null, request.id)}>
-                    <button className={linkClass} type="submit">対応済みにする</button>
+                    <button className="px-2 py-2 text-sm text-muted-foreground underline hover:text-foreground" type="submit">修正せずに閉じる</button>
                   </form>
                 </div>,
               ];

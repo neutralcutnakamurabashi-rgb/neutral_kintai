@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
-import { getPendingSaleRequestReason } from "@/lib/admin/register-sale-requests";
+import { getPendingSaleRequestReason, resolveSaleRequest } from "@/lib/admin/register-sale-requests";
 import { registerPayments, registerStores, type Choice, type RegisterSale } from "@/lib/admin/register-sales";
 
 const receiptId = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
@@ -186,7 +186,8 @@ export function buildRegisterSale(
 }
 
 export async function recordRegisterSaleEdit(
-  db: Prisma.TransactionClient, id: string, actorId: string, edit: SaleEdit, allowedStore?: string,
+  db: Prisma.TransactionClient, id: string, actorId: string, edit: SaleEdit,
+  { allowedStore, requestId }: { allowedStore?: string; requestId?: string },
 ) {
   if (!receiptId.test(id)) return { error: "会計が見つかりません。" };
   if (allowedStore && edit.storeId !== allowedStore) return { error: "会計の店舗変更はオーナーに依頼してください。" };
@@ -202,6 +203,9 @@ export async function recordRegisterSaleEdit(
   `;
   if (!updated) return { error: "変更された項目がありません。" };
   await recordSaleChange(db, id, actorId, edit.reason, before, after);
+  if (requestId) {
+    await resolveSaleRequest(requestId, actorId, { sale: { accountId: before.account_id, id } }, db);
+  }
   return { updatedAt: before.registered_at };
 }
 

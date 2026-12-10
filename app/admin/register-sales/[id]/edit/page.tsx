@@ -28,7 +28,7 @@ export default async function RegisterSaleEditPage({ params, searchParams }: {
         <p className="text-sm">会計日時 {formatRegisterSaleDateTime(registeredAt, backfill?.timeKnown)} · 修正前の金額 ¥{data.total.toLocaleString("ja-JP")}</p>
         <RegisterSaleEditForm
           key={pendingRequest?.id ?? id}
-          action={saveRegisterSale.bind(null, id)}
+          action={saveRegisterSale.bind(null, id, pendingRequest?.id)}
           model={model}
           fixedStore={access.store?.label}
           revision={revision}
