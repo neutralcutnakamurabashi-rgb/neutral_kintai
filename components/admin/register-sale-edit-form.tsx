@@ -34,17 +34,18 @@ function SelectField({ name, label, options, value, onChange }: {
   );
 }
 
-export function RegisterSaleEditForm({ action, model, fixedStore, revision, backfill }: {
+export function RegisterSaleEditForm({ action, model, fixedStore, revision, backfill, requestedReason }: {
   action: (previous: string | null, data: FormData) => Promise<string | null>;
   model: Model;
   fixedStore?: string;
   revision?: string;
   backfill?: BackfillOptions;
+  requestedReason?: string;
 }) {
   const [error, submit, pending] = useActionState(action, null);
   const [store, setStore] = useState(model.storeId);
   const [payment, setPayment] = useState(model.payment);
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(requestedReason ?? "");
   const [day, setDay] = useState(backfill?.day ?? "");
   const [time, setTime] = useState("");
   const [retail, setRetail] = useState<Record<string, number>>({});
@@ -131,6 +132,7 @@ export function RegisterSaleEditForm({ action, model, fixedStore, revision, back
           </fieldset>
         )}
         <label className="grid gap-1 text-sm">{backfill ? "追加理由" : "修正理由"}
+          {requestedReason && <span className="text-muted-foreground">依頼時の理由を入力済みです。必要に応じて追記できます。</span>}
           <textarea name="reason" className={fieldClass + " p-2"} required maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} rows={2} />
         </label>
         {backfill ? <p className="text-sm font-medium">会計合計 ¥{total.toLocaleString("ja-JP")}</p>

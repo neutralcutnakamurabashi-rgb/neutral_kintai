@@ -2,6 +2,15 @@ import { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
 
+export async function getPendingSaleRequestReason(id: string, accountId: string, saleId: string) {
+  if (!/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(id)) return null;
+  const [request] = await prisma.$queryRaw<{ id: string; reason: string }[]>`
+    SELECT id, reason FROM neutral_register.sale_change_requests
+    WHERE id = ${id}::uuid AND account_id = ${accountId} AND sale_id = ${saleId} AND resolved_at IS NULL
+  `;
+  return request ?? null;
+}
+
 export async function getPendingSaleRequests(storeId?: string) {
   return prisma.$queryRaw<{
     id: string; saleId: string; employeeName: string; reason: string; requestedAt: Date;

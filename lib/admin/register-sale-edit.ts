@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
+import { getPendingSaleRequestReason } from "@/lib/admin/register-sale-requests";
 import { registerPayments, registerStores, type Choice, type RegisterSale } from "@/lib/admin/register-sales";
 
 const receiptId = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
@@ -85,11 +86,12 @@ function editModel(row: SaleRow, directory: Choice[]) {
   };
 }
 
-export async function getRegisterSaleForEdit(id: string, allowedStore?: string) {
+export async function getRegisterSaleForEdit(id: string, allowedStore?: string, requestId?: string) {
   if (!receiptId.test(id)) return null;
   const [[row], people] = await Promise.all([saleRow(prisma, id, false, allowedStore), registerSaleDirectory(prisma)]);
   if (!row || (row.sale_json.status ?? "active") !== "active") return null;
-  return { ...editModel(row, people), registeredAt: row.registered_at, backfill: row.sale_json.backfill };
+  const pendingRequest = requestId ? await getPendingSaleRequestReason(requestId, row.account_id, id) : null;
+  return { ...editModel(row, people), registeredAt: row.registered_at, backfill: row.sale_json.backfill, pendingRequest };
 }
 
 export async function getRegisterSaleForCancellation(id: string) {
@@ -109,8 +111,10 @@ export async function getRegisterSaleForCancellation(id: string) {
 }
 
 export function parseRegisterSaleReason(form: FormData) {
-  const reason = form.get("reason");
-  return typeof reason === "string" && reason.trim() && reason.trim().length <= 500 ? reason.trim() : null;
+  const value = form.get("reason");
+  if (typeof value !== "string") return null;
+  const reason = value.replace(/\r\n/g, "\n").trim();
+  return reason && reason.length <= 500 ? reason : null;
 }
 
 export function parseRegisterSaleChange(form: FormData): SaleChange | null {

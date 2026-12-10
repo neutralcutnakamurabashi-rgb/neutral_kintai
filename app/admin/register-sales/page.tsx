@@ -87,7 +87,7 @@ export default async function RegisterSalesPage({
                 <div key="actions" className="flex flex-wrap gap-2">
                   {request.status === "active" ? (
                     <>
-                      <Link className={linkClass} href={receipt + "/edit"}>修正</Link>
+                      <Link className={linkClass} href={receipt + "/edit?" + new URLSearchParams({ request: request.id })}>修正</Link>
                       {access.role === "OWNER" && <Link className={linkClass + " text-destructive"} href={receipt + "/cancel"}>取消</Link>}
                     </>
                   ) : <span className="px-1 py-2 text-sm">取消済み</span>}
