@@ -1,5 +1,3 @@
-import type { SalesRecordSource } from "@prisma/client";
-
 import type { SessionUser } from "@/lib/auth/types";
 import { getClosingPeriod, type ClosingPeriod } from "@/lib/admin/context";
 import { validateWorkDateInPeriod } from "@/lib/admin/attendance-shared";
@@ -11,7 +9,8 @@ import type {
 import { EMPLOYEE_ORDER_BY } from "@/lib/employee/sort-order";
 import type { PayrollPeriod } from "@/lib/monthly/period";
 import { getCurrentPayrollPeriod } from "@/lib/monthly/period";
-import { getEmployeeSalesSnapshots } from "@/lib/sales/queries";
+import { getEmployeeSalesSnapshots, readEmployeeDailySales, summarizeEmployeeSales } from "@/lib/sales/queries";
+import { sakuradaiRegisterStore, usesRegisterSales } from "@/lib/sales/register-sales-cutover";
 import { writeDailySalesToSheet } from "@/lib/sales/sync-to-sheet";
 import {
   formatJstDateKey,
@@ -36,8 +35,14 @@ export type AdminSalesUpsertResult =
     }
   | { ok: false; error: string; status: number };
 
-function mapSource(source: SalesRecordSource): AdminDailySalesRow["source"] {
+function mapSource(
+  source: Awaited<ReturnType<typeof readEmployeeDailySales>>[number]["source"],
+): AdminDailySalesRow["source"] {
   switch (source) {
+    case "REGISTER":
+      return "register";
+    case "REGISTER_AND_MANUAL":
+      return "register_and_manual";
     case "KIOSK":
       return "kiosk";
     case "ADMIN":
@@ -107,6 +112,7 @@ export async function getSalesManagementOverview(
   const snapshots = await getEmployeeSalesSnapshots(
     employees.map((employee) => employee.id),
     todayKey,
+    period,
   );
 
   return {
@@ -146,10 +152,8 @@ export async function getSalesManagementDetail(
   }
 
   const referenceDateKey = referenceDateKeyForPeriod(period);
-  const [snapshots, periodSales] = await Promise.all([
-    getEmployeeSalesSnapshots([employeeId], referenceDateKey),
-    getEmployeePeriodSales(employeeId, period),
-  ]);
+  const records = await readEmployeeDailySales([employeeId], referenceDateKey, period);
+  const snapshots = summarizeEmployeeSales([employeeId], records, referenceDateKey, period);
   const sales = snapshots.get(employeeId);
 
   return {
@@ -164,50 +168,21 @@ export async function getSalesManagementDetail(
       : null,
     periodAmount: sales?.periodAmount ?? 0,
     periodCustomers: sales?.periodCustomerCount ?? 0,
-    periodStart: periodSales.periodStart,
-    periodEnd: periodSales.periodEnd,
-    rows: periodSales.rows,
-  };
-}
-
-export async function getEmployeePeriodSales(
-  employeeId: string,
-  period: PayrollPeriod = getCurrentPayrollPeriod(),
-): Promise<{
-  periodStart: string;
-  periodEnd: string;
-  rows: AdminDailySalesRow[];
-}> {
-  const records = await prisma.dailySales.findMany({
-    where: {
-      employeeId,
-      workDate: {
-        gte: period.startDate,
-        lte: period.endDate,
-      },
-    },
-    orderBy: { workDate: "desc" },
-    select: {
-      workDate: true,
-      amount: true,
-      customerCount: true,
-      source: true,
-    },
-  });
-
-  return {
     periodStart: formatJstDateKey(period.startDate),
     periodEnd: formatJstDateKey(period.endDate),
-    rows: records.map((record) => {
-      const workDate = formatJstDateKey(record.workDate);
-      return {
-        workDate,
-        dateLabel: formatJstDateLabel(workDate),
-        amount: record.amount,
-        customerCount: record.customerCount,
-        source: mapSource(record.source),
-      };
-    }),
+    rows: records
+      .filter(({ workDate }) => workDate >= period.startDate && workDate <= period.endDate)
+      .sort((a, b) => b.workDate.getTime() - a.workDate.getTime())
+      .map((record) => {
+        const workDate = formatJstDateKey(record.workDate);
+        return {
+          workDate,
+          dateLabel: formatJstDateLabel(workDate),
+          amount: record.amount,
+          customerCount: record.customerCount,
+          source: mapSource(record.source),
+        };
+      }),
   };
 }
 
@@ -277,8 +252,19 @@ export async function upsertAdminDailySales(
 
   const workDate = parseWorkDate(input.workDate);
   const deleting = input.amount === 0 && input.customerCount === 0;
+  const registerDay = usesRegisterSales(input.workDate);
 
-  await prisma.$transaction(async (tx) => {
+  const saved = await prisma.$transaction(async (tx) => {
+    if (registerDay) {
+      const existing = !usesRegisterSales(input.workDate, sakuradaiRegisterStore)
+        ? await tx.dailySales.findUnique({
+            where: { employeeId_workDate: { employeeId, workDate } },
+            select: { manualStoreCode: true },
+          })
+        : null;
+      if (existing?.manualStoreCode !== sakuradaiRegisterStore) return false;
+    }
+
     if (deleting) {
       await tx.dailySales.deleteMany({
         where: { employeeId, workDate },
@@ -314,7 +300,12 @@ export async function upsertAdminDailySales(
           : `¥${input.amount.toLocaleString()} / ${input.customerCount}客`,
       },
     });
+    return true;
   });
+
+  if (!saved) {
+    return { ok: false, error: "この日の売上はレジから集計されます。売上登録履歴から会計を修正してください。", status: 409 };
+  }
 
   let sheetSynced = false;
   let sheetNote: string | null = null;

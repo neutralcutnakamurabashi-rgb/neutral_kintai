@@ -12,25 +12,15 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { AdminSalesManagementDetail } from "@/lib/admin/types";
-import { formatSalesYen } from "@/lib/sales/format";
+import { formatSalesYen, salesSourceLabel } from "@/lib/sales/format";
 import { cn } from "@/lib/utils";
-
-function sourceLabel(source: AdminSalesManagementDetail["rows"][number]["source"]): string {
-  switch (source) {
-    case "kiosk":
-      return "キオスク";
-    case "admin":
-      return "管理画面";
-    default:
-      return "シート同期";
-  }
-}
 
 export function SalesDetailClient({
   employee,
   periodLabel,
   isOwner,
   canEdit,
+  registerCutover,
   prevHref,
   nextHref,
 }: {
@@ -38,6 +28,7 @@ export function SalesDetailClient({
   periodLabel: string;
   isOwner: boolean;
   canEdit: boolean;
+  registerCutover: string | null;
   prevHref: string;
   nextHref: string | null;
 }) {
@@ -136,6 +127,7 @@ export function SalesDetailClient({
             periodLabel={periodLabel}
             periodStart={employee.periodStart}
             periodEnd={employee.periodEnd}
+            registerCutover={registerCutover}
             rows={employee.rows}
           />
         ) : (
@@ -154,7 +146,7 @@ export function SalesDetailClient({
                       formatSalesYen(row.amount),
                       `${row.customerCount}客`,
                       <Badge key={`${row.workDate}-source`} variant="outline">
-                        {sourceLabel(row.source)}
+                        {salesSourceLabel[row.source]}
                       </Badge>,
                     ])
                   : [["（データなし）", "—", "—", "—"]]

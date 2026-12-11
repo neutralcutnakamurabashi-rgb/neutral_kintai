@@ -15,6 +15,7 @@ import {
   shiftPayrollPeriod,
 } from "@/lib/monthly/period";
 import { formatJstDateKey } from "@/lib/time/dates";
+import { registerSalesCutover } from "@/lib/sales/register-sales-cutover";
 
 export default async function SalesDetailPage({
   params,
@@ -53,6 +54,7 @@ export default async function SalesDetailPage({
       periodLabel={period.label}
       isOwner={session.role === "OWNER"}
       canEdit={canEdit}
+      registerCutover={registerSalesCutover()}
       prevHref={`/admin/sales/${id}?period=${formatJstDateKey(prevPeriod.startDate)}`}
       nextHref={
         isEditablePeriod

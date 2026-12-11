@@ -1,4 +1,8 @@
-import { getCurrentPayrollPeriod } from "@/lib/monthly/period";
+import type { SalesRecordSource } from "@prisma/client";
+
+import { getCurrentPayrollPeriod, type PayrollPeriod } from "@/lib/monthly/period";
+import { readRegisterStaffReceipts } from "@/lib/sales/kiosk-register-sales";
+import { registerSalesCutover, sakuradaiRegisterStore, usesRegisterSales } from "@/lib/sales/register-sales-cutover";
 import { formatJstDateKey, parseWorkDate } from "@/lib/time/dates";
 import { prisma } from "@/lib/prisma";
 
@@ -17,29 +21,35 @@ export type EmployeeSalesSnapshot = {
   periodWorkingDays: number;
 };
 
-export async function getEmployeeSalesSnapshots(
-  employeeIds: string[],
-  todayKey = formatJstDateKey(new Date()),
-): Promise<Map<string, EmployeeSalesSnapshot>> {
-  const map = new Map<string, EmployeeSalesSnapshot>();
-  if (employeeIds.length === 0) return map;
+type EmployeeDailySale = {
+  employeeId: string;
+  workDate: Date;
+  amount: number;
+  customerCount: number;
+  source: SalesRecordSource | "REGISTER" | "REGISTER_AND_MANUAL";
+};
 
-  const period = getCurrentPayrollPeriod(todayKey);
+export async function readEmployeeDailySales(
+  employeeIds: string[],
+  todayKey: string,
+  period: PayrollPeriod,
+): Promise<EmployeeDailySale[]> {
+  if (employeeIds.length === 0) return [];
   const todayDate = parseWorkDate(todayKey);
-  const periodStart = period.startDate;
-  const periodEnd = period.endDate;
   const lookbackDate = new Date(
     todayDate.getTime() - LATEST_SALES_LOOKBACK_DAYS * 24 * 60 * 60 * 1000,
   );
+  const cutover = registerSalesCutover();
+  const firstDate = formatJstDateKey(period.startDate < lookbackDate ? period.startDate : lookbackDate);
 
-  const records = await prisma.dailySales.findMany({
+  const [manual, receipts] = await Promise.all([prisma.dailySales.findMany({
     where: {
       employeeId: { in: employeeIds },
       OR: [
         {
           workDate: {
-            gte: periodStart,
-            lte: periodEnd,
+            gte: period.startDate,
+            lte: period.endDate,
           },
         },
         { workDate: { gte: lookbackDate, lte: todayDate } },
@@ -50,8 +60,57 @@ export async function getEmployeeSalesSnapshots(
       workDate: true,
       amount: true,
       customerCount: true,
+      source: true,
+      manualStoreCode: true,
     },
-  });
+  }), cutover && cutover <= todayKey
+    ? readRegisterStaffReceipts(employeeIds, cutover > firstDate ? cutover : firstDate, todayKey)
+    : []]);
+
+  const byEmployeeDay = new Map<string, EmployeeDailySale>();
+  const key = (employeeId: string, day: string) => employeeId + ":" + day;
+  for (const record of manual) {
+    const day = formatJstDateKey(record.workDate);
+    if (usesRegisterSales(day) && !(record.manualStoreCode === sakuradaiRegisterStore
+      && !usesRegisterSales(day, sakuradaiRegisterStore))) continue;
+    byEmployeeDay.set(key(record.employeeId, day), record);
+  }
+  for (const receipt of receipts) {
+    const receiptKey = key(receipt.employeeId, receipt.day);
+    const daily = byEmployeeDay.get(receiptKey) ?? {
+      employeeId: receipt.employeeId,
+      workDate: parseWorkDate(receipt.day),
+      amount: 0,
+      customerCount: 0,
+      source: "REGISTER" as const,
+    };
+    byEmployeeDay.set(receiptKey, {
+      ...daily,
+      amount: daily.amount + receipt.amount,
+      customerCount: daily.customerCount + receipt.customerCount,
+      source: daily.source === "REGISTER" ? "REGISTER" : "REGISTER_AND_MANUAL",
+    });
+  }
+  return [...byEmployeeDay.values()];
+}
+
+export async function getEmployeeSalesSnapshots(
+  employeeIds: string[],
+  todayKey = formatJstDateKey(new Date()),
+  period = getCurrentPayrollPeriod(todayKey),
+): Promise<Map<string, EmployeeSalesSnapshot>> {
+  const records = await readEmployeeDailySales(employeeIds, todayKey, period);
+  return summarizeEmployeeSales(employeeIds, records, todayKey, period);
+}
+
+export function summarizeEmployeeSales(
+  employeeIds: string[],
+  records: EmployeeDailySale[],
+  todayKey: string,
+  period: PayrollPeriod,
+): Map<string, EmployeeSalesSnapshot> {
+  const map = new Map<string, EmployeeSalesSnapshot>();
+  const todayDate = parseWorkDate(todayKey);
 
   for (const employeeId of employeeIds) {
     map.set(employeeId, {
@@ -73,7 +132,7 @@ export async function getEmployeeSalesSnapshots(
     if (!snapshot) continue;
 
     const inPeriod =
-      record.workDate >= periodStart && record.workDate <= periodEnd;
+      record.workDate >= period.startDate && record.workDate <= period.endDate;
 
     if (inPeriod) {
       snapshot.periodAmount += record.amount;

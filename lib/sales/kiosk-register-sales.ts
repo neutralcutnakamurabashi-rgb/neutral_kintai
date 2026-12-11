@@ -19,26 +19,34 @@ function employeeReceipt(employeeId: string) {
     END`;
 }
 
-export async function readEmployeeRegisterReceipts(employeeId: string, from: string, through: string) {
+export async function readRegisterStaffReceipts(employeeIds: string[], from: string, through: string) {
+  if (!employeeIds.length || from > through) return [];
+  const selected = new Set(employeeIds);
   const rows = await prisma.$queryRaw<ReceiptRow[]>`
     SELECT s.id, s.store_id, s.staff_id, s.registered_at, s.sale_json FROM neutral_register.sales s
     WHERE s.account_id = ${singleAccount} AND COALESCE(s.sale_json->>'status','active') = 'active'
       AND s.registered_at >= ${getJstDayBounds(from).start} AND s.registered_at < ${getJstDayBounds(through).end}
-      AND ${employeeReceipt(employeeId)}
+      ${employeeIds.length === 1 ? Prisma.sql`AND ${employeeReceipt(employeeIds[0])}` : Prisma.empty}
     ORDER BY s.registered_at DESC, s.id DESC
   `;
   return rows.flatMap((row) => {
     const receipt = describeRegisterReceipt(row);
-    const staff = receipt.staff.find(({ id }) => id === employeeId);
-    if (!staff) return [];
     const day = formatJstDateKey(receipt.time);
     if (!usesRegisterSales(day, receipt.store.id)) return [];
-    return [{
+    return receipt.staff.filter(({ id }) => selected.has(id)).map((staff) => ({
+      employeeId: staff.id,
       id: receipt.id, store: receipt.store, time: receipt.time.toISOString(),
       day, payment: receipt.payment, timeKnown: receipt.backfill?.timeKnown ?? true,
       amount: staff.total, customerCount: staff.customers,
-    }];
+    }));
   });
+}
+
+export async function readEmployeeRegisterReceipts(employeeId: string, from: string, through: string) {
+  const receipts = await readRegisterStaffReceipts([employeeId], from, through);
+  return receipts.map(({ id, store, time, day, payment, timeKnown, amount, customerCount }) => ({
+    id, store, time, day, payment, timeKnown, amount, customerCount,
+  }));
 }
 
 export type KioskRegisterReceipt = Awaited<ReturnType<typeof readEmployeeRegisterReceipts>>[number];

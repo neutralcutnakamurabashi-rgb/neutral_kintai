@@ -70,7 +70,7 @@ export function SalesClient({
 
         <SectionBlock title="従業員の個人売上">
           <p className="text-xs text-muted-foreground">
-            締め期間 {periodStart} 〜 {periodEnd} の Neon データです。個人売上シートを直した場合は「売上を同期」で取り込んでください。行をクリックすると売上詳細を開きます。
+            締め期間 {periodStart} 〜 {periodEnd} の個人売上です。レジ売上は自動で反映されます。行をクリックすると日別の内訳を確認できます。
           </p>
           <PersonalSalesShareHint serviceAccountEmail={serviceAccountEmail} />
 
@@ -147,7 +147,7 @@ export function SalesClient({
                         </td>
                         <td className="px-4 py-2.5">{row.homeStoreName}</td>
                         <td className="px-4 py-2.5 tabular-nums">
-                          {row.periodAmount > 0
+                          {row.periodAmount > 0 || row.periodCustomers > 0
                             ? `${formatSalesYen(row.periodAmount)}（${row.periodCustomers}客）`
                             : "—"}
                         </td>

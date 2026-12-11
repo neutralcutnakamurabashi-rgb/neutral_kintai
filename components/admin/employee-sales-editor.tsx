@@ -8,18 +8,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { AdminDailySalesRow } from "@/lib/admin/types";
-import { formatSalesYen } from "@/lib/sales/format";
-
-function sourceLabel(source: AdminDailySalesRow["source"]): string {
-  switch (source) {
-    case "kiosk":
-      return "キオスク";
-    case "admin":
-      return "管理画面";
-    default:
-      return "シート同期";
-  }
-}
+import { formatSalesYen, salesSourceLabel } from "@/lib/sales/format";
+import { formatJstDateKey, parseWorkDate } from "@/lib/time/dates";
 
 type EditState = {
   workDate: string;
@@ -32,12 +22,14 @@ export function EmployeeSalesEditor({
   periodLabel,
   periodStart,
   periodEnd,
+  registerCutover,
   rows,
 }: {
   employeeId: string;
   periodLabel: string;
   periodStart: string;
   periodEnd: string;
+  registerCutover: string | null;
   rows: AdminDailySalesRow[];
 }) {
   const router = useRouter();
@@ -56,6 +48,9 @@ export function EmployeeSalesEditor({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const lastManualDate = registerCutover && registerCutover <= periodEnd
+    ? formatJstDateKey(new Date(parseWorkDate(registerCutover).getTime() - 86_400_000))
+    : periodEnd;
 
   function startEdit(row: AdminDailySalesRow) {
     setAdding(false);
@@ -134,7 +129,7 @@ export function EmployeeSalesEditor({
   return (
     <SectionBlock title={`締め期間の売上（${periodLabel}）`}>
       <p className="mb-3 text-xs text-muted-foreground">
-        管理画面での修正は Neon を正とし、個人売上シートにも反映を試みます。シート同期・キオスク・管理画面で値が食い違う場合の優先順位は下記を参照してください。
+        レジ売上は会計から自動で集計されます。レジの訂正は売上登録履歴から行ってください。
       </p>
 
       {error && <p className="mb-3 text-sm text-destructive">{error}</p>}
@@ -149,7 +144,8 @@ export function EmployeeSalesEditor({
         rows={
           rows.length > 0
             ? rows.map((row) => {
-                const isEditing = editingDate === row.workDate;
+                const register = row.source === "register" || row.source === "register_and_manual";
+                const isEditing = !register && editingDate === row.workDate;
 
                 if (isEditing) {
                   return [
@@ -178,7 +174,7 @@ export function EmployeeSalesEditor({
                       className="h-8 w-20"
                     />,
                     <Badge key={`${row.workDate}-source`} variant="outline">
-                      {sourceLabel(row.source)}
+                      {salesSourceLabel[row.source]}
                     </Badge>,
                     <div
                       key={`${row.workDate}-actions`}
@@ -216,9 +212,9 @@ export function EmployeeSalesEditor({
                   formatSalesYen(row.amount),
                   `${row.customerCount}客`,
                   <Badge key={`${row.workDate}-source`} variant="outline">
-                    {sourceLabel(row.source)}
+                    {salesSourceLabel[row.source]}
                   </Badge>,
-                  <Button
+                  register ? "" : <Button
                     key={`${row.workDate}-edit`}
                     size="sm"
                     variant="ghost"
@@ -233,7 +229,7 @@ export function EmployeeSalesEditor({
         }
       />
 
-      {adding ? (
+      {adding && lastManualDate >= periodStart ? (
         <div className="mt-4 space-y-3 rounded-xl border bg-card p-4">
           <p className="text-sm font-medium">日付を追加</p>
           <div className="flex flex-wrap items-end gap-3">
@@ -242,7 +238,7 @@ export function EmployeeSalesEditor({
               <Input
                 type="date"
                 min={periodStart}
-                max={periodEnd}
+                max={lastManualDate}
                 value={addForm.workDate}
                 onChange={(e) =>
                   setAddForm({ ...addForm, workDate: e.target.value })
@@ -276,7 +272,7 @@ export function EmployeeSalesEditor({
             </label>
             <Button
               size="sm"
-              disabled={loading || !addForm.workDate}
+              disabled={loading || !addForm.workDate || addForm.workDate > lastManualDate}
               onClick={() => save(addForm)}
             >
               追加
@@ -291,7 +287,7 @@ export function EmployeeSalesEditor({
             </Button>
           </div>
         </div>
-      ) : (
+      ) : lastManualDate >= periodStart && (
         <div className="mt-3">
           <Button
             size="sm"

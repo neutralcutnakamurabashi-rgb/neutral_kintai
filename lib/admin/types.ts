@@ -111,7 +111,7 @@ export type AdminDailySalesRow = {
   dateLabel: string;
   amount: number;
   customerCount: number;
-  source: "sheet" | "kiosk" | "admin";
+  source: "sheet" | "kiosk" | "admin" | "register" | "register_and_manual";
 };
 
 export type DashboardRow = {
