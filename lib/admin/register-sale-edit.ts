@@ -1,8 +1,10 @@
 import { Prisma } from "@prisma/client";
 
+import { usesRegisterSales } from "@/lib/sales/register-sales-cutover";
+import { getJstDayBounds } from "@/lib/time/dates";
 import { prisma } from "@/lib/prisma";
 import { getPendingSaleRequestReason, resolveSaleRequest } from "@/lib/admin/register-sale-requests";
-import { registerPayments, registerStores, type Choice, type RegisterSale } from "@/lib/admin/register-sales";
+import { registerPayments, registerRetailTotal, registerStores, type Choice, type RegisterSale } from "@/lib/admin/register-sales";
 
 const receiptId = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
 const menus = [
@@ -90,8 +92,137 @@ export async function getRegisterSaleForEdit(id: string, allowedStore?: string, 
   if (!receiptId.test(id)) return null;
   const [[row], people] = await Promise.all([saleRow(prisma, id, false, allowedStore), registerSaleDirectory(prisma)]);
   if (!row || (row.sale_json.status ?? "active") !== "active") return null;
-  const pendingRequest = requestId ? await getPendingSaleRequestReason(requestId, row.account_id, id) : null;
-  return { ...editModel(row, people), registeredAt: row.registered_at, backfill: row.sale_json.backfill, pendingRequest };
+  const [pendingRequest, history] = await Promise.all([
+    requestId ? getPendingSaleRequestReason(requestId, row.account_id, id) : null,
+    prisma.$queryRaw<{
+      id: bigint; actor: string; reason: string; correctedAt: Date; before: RegisterSale; after: RegisterSale;
+    }[]>`
+      SELECT c.id, COALESCE(e.name, ue.name, u.email, c.actor_id) AS actor, c.reason,
+        c.corrected_at AS "correctedAt", c.before_sale AS "before", c.after_sale AS "after"
+      FROM neutral_register.sale_corrections c
+      LEFT JOIN public.employees e ON e.id = c.actor_id
+      LEFT JOIN public.users u ON u.id = c.actor_id
+      LEFT JOIN public.employees ue ON ue.id = u.employee_id
+      WHERE c.account_id = ${row.account_id} AND c.sale_id = ${id}
+      ORDER BY c.corrected_at DESC, c.id DESC
+    `,
+  ]);
+  return { ...editModel(row, people), registeredAt: row.registered_at, backfill: row.sale_json.backfill, pendingRequest, history };
+}
+
+type EmployeeScope = { id: string; day: string };
+type EmployeeCustomerDraft = Omit<CustomerDraft, "staffId"> & { index: number | null };
+export type EmployeeSaleEdit = SaleChange & { payment: string; customers: EmployeeCustomerDraft[] };
+
+function employeeEditModel(row: SaleRow | undefined, employee: EmployeeScope, now: Date) {
+  const { start, end } = getJstDayBounds(employee.day);
+  if (!row || (row.sale_json.status ?? "active") !== "active" || !usesRegisterSales(employee.day, row.store_id)
+    || row.registered_at < start || row.registered_at >= end || now < start || now >= end) return null;
+  const model = editModel(row, []);
+  const customers = model.customers.flatMap(({ staffId, ...customer }, index) =>
+    staffId === employee.id ? [{ ...customer, index }] : []);
+  if (model.editable ? !customers.length
+    : row.staff_id !== employee.id || row.sale_json.customers?.some(({ staffId }) => staffId)) return null;
+  return {
+    revision: model.revision,
+    payment: model.payment,
+    canEditPayment: !model.editable || customers.length === model.customers.length,
+    customers,
+    fields: { payments: model.fields.payments, menus: model.fields.menus, genders: model.fields.genders, ages: model.fields.ages },
+  };
+}
+
+export type EmployeeSaleEditModel = NonNullable<ReturnType<typeof employeeEditModel>>;
+
+export async function getEmployeeRegisterSaleForEdit(id: string, employee: EmployeeScope) {
+  if (!receiptId.test(id)) return null;
+  const [row] = await saleRow(prisma, id);
+  return employeeEditModel(row, employee, new Date());
+}
+
+export function parseEmployeeSaleEdit(value: unknown): EmployeeSaleEdit | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { reason, revision, payment, customers } = value as Record<string, unknown>;
+  if (typeof reason !== "string" || typeof revision !== "string" || typeof payment !== "string"
+    || !Array.isArray(customers)) return null;
+  const form = new FormData();
+  form.set("reason", reason);
+  form.set("revision", revision);
+  const change = parseRegisterSaleChange(form);
+  if (!change) return null;
+  const drafts: EmployeeCustomerDraft[] = [];
+  for (const customer of customers) {
+    if (typeof customer !== "object" || customer === null) return null;
+    const { index, menuId, gender, age, extraCount } = customer as Record<string, unknown>;
+    if (!(index === null || (typeof index === "number" && Number.isSafeInteger(index) && index >= 0))
+      || typeof menuId !== "string" || typeof gender !== "string" || typeof age !== "string"
+      || typeof extraCount !== "number" || !Number.isSafeInteger(extraCount) || extraCount < 0) return null;
+    drafts.push({ index, menuId, gender, age, extraCount });
+  }
+  return { ...change, payment, customers: drafts };
+}
+
+export async function recordEmployeeRegisterSaleEdit(
+  db: Prisma.TransactionClient, id: string, employee: EmployeeScope, edit: EmployeeSaleEdit,
+) {
+  const [before] = receiptId.test(id) ? await saleRow(db, id, true) : [];
+  const model = employeeEditModel(before, employee, new Date());
+  if (!before || !model) return { error: "本人が担当した本日の会計のみ修正できます。", status: 403 };
+  if (model.revision !== edit.revision) return { error: "会計が更新されました。画面を開き直してください。", status: 409 };
+  if (!find(model.fields.payments, edit.payment) || (!model.canEditPayment && edit.payment !== model.payment)) {
+    return { error: "共同会計の決済方法は修正依頼を送ってください。", status: 400 };
+  }
+
+  let sale = { ...before.sale_json, payment: edit.payment };
+  const original = sale.customers ?? [];
+  let staffId = before.staff_id;
+  if (model.customers.length) {
+    const ownIndexes = new Set(model.customers.map(({ index }) => index));
+    const replacements = new Map<number, NonNullable<RegisterSale["customers"]>[number]>();
+    const additions: NonNullable<RegisterSale["customers"]> = [];
+    const staffName = original[model.customers[0].index].staffName;
+    if (!edit.customers.length) return { error: "自分の担当明細をすべて減らす場合は修正依頼を送ってください。", status: 400 };
+    for (const { index, ...draft } of edit.customers) {
+      if (index === null) {
+        additions.push({ ...draft, staffId: employee.id, staffName });
+      } else {
+        if (!ownIndexes.has(index) || replacements.has(index)) return { error: "自分の担当明細のみ修正できます。", status: 403 };
+        replacements.set(index, { ...original[index], ...draft });
+      }
+    }
+    const customers = original.flatMap((customer, index) => {
+      if (!ownIndexes.has(index)) return [customer];
+      const replacement = replacements.get(index);
+      return replacement ? [replacement] : [];
+    }).concat(additions);
+
+    const originalDrafts = model.customers.map(({ index, menuId, gender, age, extraCount }) =>
+      [index, menuId, gender, age, extraCount]);
+    const submittedDrafts = edit.customers.map(({ index, menuId, gender, age, extraCount }) =>
+      [index, menuId, gender, age, extraCount]);
+    if (JSON.stringify(originalDrafts) !== JSON.stringify(submittedDrafts)) {
+      const fields = editModel(before, []).fields;
+      const rebuilt = buildRegisterSale(sale, fields, customers.map((customer) => ({
+        staffId: customer.staffId ?? "", menuId: customer.menuId ?? "", gender: customer.gender,
+        age: customer.age, extraCount: customer.extraCount ?? 0,
+      })));
+      if (!rebuilt || rebuilt.sale.total + registerRetailTotal(sale) > 2_147_483_647) {
+        return { error: "メニュー・性別・年代と追加数を確認してください。", status: 400 };
+      }
+      sale = { ...rebuilt.sale, customers };
+      staffId = customers[0].staffId ?? staffId;
+    }
+  } else if (edit.customers.length) {
+    return { error: "変更できる項目を確認してください。", status: 400 };
+  }
+
+  const { end } = getJstDayBounds(employee.day);
+  const updated = await saveRegisterSaleChange(db, id, employee.id, edit.reason, before, { sale, staffId, storeId: before.store_id }, end);
+  if (!updated) {
+    if (new Date() >= end) return { error: "当日の修正期限を過ぎました。修正依頼を送ってください。", status: 403 };
+    return { error: "変更された項目がありません。", status: 400 };
+  }
+  return { updatedAt: before.registered_at };
 }
 
 export async function getRegisterSaleForCancellation(id: string) {
@@ -138,7 +269,7 @@ export function parseRegisterSaleDetails(form: FormData): SaleDetails | null {
   const customers = fields[0].map((staffId, i) => ({
     staffId, menuId: fields[1][i], gender: fields[2][i], age: fields[3][i], extraCount: Number(fields[4][i]),
   }));
-  if (customers.some(({ extraCount }, i) => !/^\d+$/.test(fields[4][i]) || !Number.isSafeInteger(extraCount) || extraCount < 0)) return null;
+  if (customers.some(({ extraCount }, i) => !/^\d+$/.test(fields[4][i]) || typeof extraCount !== "number" || !Number.isSafeInteger(extraCount) || extraCount < 0)) return null;
   return { storeId: value("storeId"), payment: value("payment"), customers };
 }
 
@@ -196,17 +327,26 @@ export async function recordRegisterSaleEdit(
   if (before.revision !== edit.revision) return { error: "会計はすでに更新されています。再読み込みしてから修正してください。" };
   const corrected = correctedRegisterSale(before, await registerSaleDirectory(db), edit);
   if (!corrected) return { error: "店舗・担当者・メニューと入力内容を確認してください。" };
-  const after = JSON.stringify(corrected.sale);
-  const updated = await db.$executeRaw`
-    UPDATE neutral_register.sales SET store_id = ${corrected.sale.storeId}, staff_id = ${corrected.staffId}, sale_json = ${after}::jsonb
-    WHERE account_id = ${before.account_id} AND id = ${id} AND sale_json IS DISTINCT FROM ${after}::jsonb
-  `;
+  const updated = await saveRegisterSaleChange(db, id, actorId, edit.reason, before, { ...corrected, storeId: edit.storeId });
   if (!updated) return { error: "変更された項目がありません。" };
-  await recordSaleChange(db, id, actorId, edit.reason, before, after);
   if (requestId) {
     await resolveSaleRequest(requestId, actorId, { sale: { accountId: before.account_id, id } }, db);
   }
   return { updatedAt: before.registered_at };
+}
+
+async function saveRegisterSaleChange(
+  db: Prisma.TransactionClient, id: string, actorId: string, reason: string,
+  before: SaleRow, { sale, staffId, storeId }: { sale: RegisterSale; staffId: string; storeId: string }, deadline?: Date,
+) {
+  const after = JSON.stringify(sale);
+  const updated = await db.$executeRaw`
+    UPDATE neutral_register.sales SET store_id = ${storeId}, staff_id = ${staffId}, sale_json = ${after}::jsonb
+    WHERE account_id = ${before.account_id} AND id = ${id} AND sale_json IS DISTINCT FROM ${after}::jsonb
+    ${deadline ? Prisma.sql`AND clock_timestamp() < ${deadline}` : Prisma.empty}
+  `;
+  if (updated) await recordSaleChange(db, id, actorId, reason, before, after);
+  return updated;
 }
 
 async function recordSaleChange(db: Prisma.TransactionClient, id: string, actorId: string, reason: string, before: SaleRow, after: string) {

@@ -43,6 +43,15 @@ export async function readEmployeeRegisterReceipts(employeeId: string, from: str
 
 export type KioskRegisterReceipt = Awaited<ReturnType<typeof readEmployeeRegisterReceipts>>[number];
 
+export async function correctedEmployeeReceipts(saleIds: string[]) {
+  if (!saleIds.length) return [];
+  const rows = await prisma.$queryRaw<{ sale_id: string }[]>`
+    SELECT DISTINCT sale_id FROM neutral_register.sale_corrections
+    WHERE account_id = ${singleAccount} AND sale_id IN (${Prisma.join(saleIds)})
+  `;
+  return rows.map(({ sale_id }) => sale_id);
+}
+
 export async function pendingEmployeeSalesRequests(employeeId: string, saleIds: string[]) {
   if (!saleIds.length) return [];
   const rows = await prisma.$queryRaw<{ sale_id: string }[]>`

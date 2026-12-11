@@ -119,6 +119,7 @@ export default function KioskPage() {
   const [lastClockInMessage, setLastClockInMessage] = useState<string | null>(
     null,
   );
+  const [registerSaleSaving, setRegisterSaleSaving] = useState(false);
   const [registerSalesScreen, setRegisterSalesScreen] = useState({ day: "", clockOut: false, returnTo: "actions" as "actions" | "sales-view" });
   const [salesAmount, setSalesAmount] = useState("");
   const [salesCustomers, setSalesCustomers] = useState("");
@@ -1021,7 +1022,7 @@ export default function KioskPage() {
                 {todayLog?.registerSalesEnabled ? "本日の会計を確認" : todayLog?.todaySales ? "本日の売上を変更" : "本日の売上入力"}
               </button>
               <p className="text-center text-[11px] text-muted-foreground">
-                {todayLog?.registerSalesEnabled ? "担当した会計の確認・修正依頼ができます" : "勤務中いつでも入力・変更できます"}
+                {todayLog?.registerSalesEnabled ? "担当した会計は当日中に修正できます" : "勤務中いつでも入力・変更できます"}
               </p>
               {salesSheetNote && (
                 <p className="text-center text-[11px] leading-relaxed text-amber-800">
@@ -1211,19 +1212,19 @@ export default function KioskPage() {
 
         {screen === "register-sales" && selectedEmployee && (
           <div className="mx-auto w-full max-w-lg space-y-4">
-            <button type="button" disabled={punching} onClick={() => {
+            <button type="button" disabled={punching || registerSaleSaving} onClick={() => {
               if (registerSalesScreen.returnTo === "sales-view") void openSalesView();
               else setScreen("actions");
             }} className="text-sm text-muted-foreground">
               ← {registerSalesScreen.returnTo === "sales-view" ? "日別一覧に戻る" : "打刻画面に戻る"}
             </button>
             {registerSalesScreen.clockOut && (
-              <button type="button" disabled={punching} onClick={() => void handlePunch("CLOCK_OUT")}
+              <button type="button" disabled={punching || registerSaleSaving} onClick={() => void handlePunch("CLOCK_OUT")}
                 className="min-h-12 w-full rounded-xl bg-rose-700 px-4 font-semibold text-white disabled:opacity-50">
                 {punching ? "退勤を記録中…" : "退勤する"}
               </button>
             )}
-            <KioskRegisterSales key={registerSalesScreen.day} employeeId={selectedEmployee.id} pin={pin} day={registerSalesScreen.day} />
+            <KioskRegisterSales key={registerSalesScreen.day} employeeId={selectedEmployee.id} pin={pin} day={registerSalesScreen.day} onSavingChange={setRegisterSaleSaving} />
           </div>
         )}
 
